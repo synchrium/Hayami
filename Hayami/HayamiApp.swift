@@ -1,0 +1,87 @@
+//
+//  HayamiApp.swift
+//  Hayami
+//
+//  Created by synchrium on 2026/11/10
+//
+//  Copyright (C) 2026  synchrium
+//
+
+import SwiftUI
+
+@main
+struct HayamiApp: App {
+    @State private var model = FolderModel()
+
+    var body: some Scene {
+        Window("Hayami", id: "main") {
+            ContentView()
+                .environment(model)
+        }
+        .defaultSize(width: 1000, height: 700)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("フォルダを開く…") { model.chooseFolder() }
+                    .keyboardShortcut("o")
+                Button("スクリーンショットのフォルダを開く") { model.open(FolderModel.screenshotFolder()) }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
+            }
+            // 「編集」のコピーを、Hayami の 3 つのコピーに置き換える（キーは Finder に合わせる）
+            CommandGroup(replacing: .pasteboard) {
+                Button("画像をコピー") { model.copyImage() }
+                    .keyboardShortcut("c")
+                    .disabled(model.selectedItem == nil)
+                Button("ファイルをコピー") { model.copyFile() }
+                    .keyboardShortcut("c", modifiers: [.command, .shift])
+                    .disabled(model.selectedItem == nil)
+                Button("パスをコピー") { model.copyPath() }
+                    .keyboardShortcut("c", modifiers: [.command, .option])
+                    .disabled(model.selectedItem == nil)
+                Divider()
+                Button("すべてを選択") { model.selectAll() }
+                    .keyboardShortcut("a")
+                    .disabled(model.items.isEmpty)
+            }
+            CommandGroup(after: .toolbar) {
+                Button(model.isZoomed ? "一覧に戻る" : "拡大") {
+                    if model.isZoomed { model.isZoomed = false } else { model.zoom() }
+                }
+                .disabled(model.items.isEmpty)
+                Button(model.showInfo ? "詳細を隠す" : "詳細を表示") { model.showInfo.toggle() }
+                    .keyboardShortcut("i")
+                Picker("並び順", selection: Bindable(model).sortOrder) {
+                    ForEach(SortOrder.allCases) { order in
+                        Text(order.title).tag(order)
+                    }
+                }
+                Picker("外観", selection: Bindable(model).appearance) {
+                    ForEach(Appearance.allCases) { appearance in
+                        Text(appearance.title).tag(appearance)
+                    }
+                }
+                Divider()
+                Button("タイルを大きく") { model.stepTileSize(larger: true) }
+                    .keyboardShortcut("+")
+                Button("タイルを小さく") { model.stepTileSize(larger: false) }
+                    .keyboardShortcut("-")
+                Button("タイルを標準の大きさに") { model.resetTileSize() }
+                    .keyboardShortcut("0")
+                Divider()
+                // ⌘R：一覧では読み直す、拡大中はプレビューと同じく右に回転（⌘L で左）
+                Button(model.isZoomed ? "右に回転" : "読み直す") {
+                    if model.isZoomed { model.zoomState.rotate(clockwise: true) } else { model.reload() }
+                }
+                .keyboardShortcut("r")
+                Button("左に回転") { model.zoomState.rotate(clockwise: false) }
+                    .keyboardShortcut("l")
+                    .disabled(!model.isZoomed)
+            }
+            // Finder と同じ「移動」メニュー
+            CommandMenu("移動") {
+                Button("上のフォルダへ") { model.goUp() }
+                    .keyboardShortcut(.upArrow, modifiers: .command)
+                    .disabled(!model.canGoUp)
+            }
+        }
+    }
+}

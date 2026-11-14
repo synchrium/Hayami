@@ -1,0 +1,238 @@
+# Hayami
+
+**Screenshots at a glance — and on your clipboard in one keystroke. For Mac and Windows.**
+
+[日本語](README.ja.md)
+
+Hayami is a small, free image viewer made for screenshots, **for both Mac and Windows**.
+It shows a folder as a grid of tiles, newest first, and lets you copy **the image itself**, **the file**, or **its path** right from the grid —
+so you can paste a screenshot into a chat, an email, a document, or an AI assistant without opening anything else.
+
+<p align="center">
+  <img src="docs/images/hayami-mac-en.png" width="720" alt="Hayami on the Mac"><br>
+  <sub>Mac</sub>
+</p>
+<p align="center">
+  <img src="docs/images/hayami-windows-en.png" width="720" alt="Hayami on Windows"><br>
+  <sub>Windows</sub>
+</p>
+
+*Hayami* (早見) is Japanese for "a quick look". It is a sister app of [Nakami](https://github.com/synchrium/Nakami) ("contents") and [Mitame](https://github.com/synchrium/Mitame) ("how things look").
+
+> [!NOTE]
+> **Hayami is in beta.** It has only been tested on one Mac and two Windows PCs so far (see [Tested setups](#tested-setups)).
+> If you try it, please tell us how it went in [Issues](https://github.com/synchrium/Hayami/issues) — it helps a lot.
+
+## Why Hayami?
+
+Copying a screenshot is surprisingly fiddly.
+In both the Mac Finder and Windows File Explorer, ⌘C / Ctrl+C **copies only the file**.
+To copy the picture itself, you have to open it in Preview or Photos and copy it again.
+Hayami puts all three kinds of copy one keystroke away:
+
+| Copies | Mac | Windows | Paste it into… |
+| --- | --- | --- | --- |
+| **The image itself** | ⌘C | Ctrl+C | Chat apps, mail, Word, claude.ai, … — it arrives as a picture |
+| **The file** | ⇧⌘C | Ctrl+Alt+C | The Finder / File Explorer (makes a copy), or as an attachment in mail and chat apps |
+| **The path** | ⌥⌘C | Ctrl+Shift+C | A terminal, or an AI coding assistant such as Claude Code that reads images from a path |
+
+The path shortcut matches the Finder (⌥⌘C) on the Mac and File Explorer (Ctrl+Shift+C) on Windows.
+On both, the single keys `y` (image), `Y` (file), and `c` (path) work too.
+
+## Features
+
+- **Opens your screenshots folder** — on the Mac, the place you chose in ⇧⌘5 → Options (or the Desktop); on Windows, Pictures → Screenshots. Newest first
+- **New screenshots appear by themselves** — Hayami watches the folder, shows a new screenshot at the top, and selects it, ready to copy
+- **Copy the image, the file, or the path** — one keystroke each (see above)
+- **Select several** — ⌘/Ctrl-click, ⇧-click, ⇧ + arrow keys, or Select All. File and path copies include everything you selected
+- **Drag to other apps** — drag one or many tiles. Dragging **copies** by default, so the original stays where it is.
+  To **move** instead, hold ⌘ (Mac) or Shift (Windows) *before* you start dragging
+- **Folders inside folders** — subfolders appear as tiles at the top. Open them and go back up; the current location is shown at the bottom (Mac) or the top (Windows) of the window
+- **Zoom** — see one image large; step through the folder, zoom in and out, view at actual size, or **rotate it for viewing** (the file is not changed)
+- **Info** — file size, dimensions, dates, camera details (EXIF), location (GPS) with **Open in Maps**, and text embedded in PNGs
+- **Sort** — newest, oldest, by name, or by name reversed
+- **Tile size** — a slider, or ⌘/Ctrl + plus / minus
+- **Appearance** — follow the system, light, or dark
+- **Keyboard first** — arrow keys or `h` `j` `k` `l`, and single keys for everything (see [Keys](#keys))
+- **Fast** — thumbnails come from Quick Look on the Mac (the same as the Finder) and from the same system as File Explorer on Windows, and only the visible ones are loaded
+- **English and Japanese**
+- **Works offline** — Hayami does not connect to the internet and does not collect any data
+  (**Open in Maps** opens Apple Maps on the Mac or Google Maps on Windows, only when you click it)
+
+## Requirements
+
+- **Mac**: macOS 14 Sonoma or later, with Apple silicon or an Intel processor
+- **Windows**: Windows 11 (x64 or Arm). You do not need to install .NET — everything it needs is inside the exe
+
+### Tested setups
+
+| Machine | OS | Result |
+| --- | --- | --- |
+| MacBook Air (M1) | macOS 27.2 | Works, including a screenshots folder in iCloud Drive |
+| Windows PC (x64) | Windows 11 | Works, including a folder with 888 screenshots |
+| Windows in VMware Fusion (Arm) | Windows 11 | Works |
+
+Not tested yet: macOS 14–26, Intel Macs, Windows 10.
+If you try one of these, please [let us know](https://github.com/synchrium/Hayami/issues).
+
+## Install
+
+Download the file you need from the [Releases page](https://github.com/synchrium/Hayami/releases) (the newest one is at the top).
+
+| For | File |
+| --- | --- |
+| Mac (Apple silicon and Intel) | `Hayami-x.y.zip` |
+| Windows (most PCs, Intel / AMD) | `Hayami-x.y-windows-x64.zip` |
+| Windows (Arm PCs) | `Hayami-x.y-windows-arm64.zip` |
+
+### Mac
+
+1. Double-click the zip file to extract `Hayami.app`.
+2. **Drag `Hayami.app` to the Applications folder in the Finder.**
+   (Please move it with the Finder. If you open it without moving it, macOS runs it from a temporary location.)
+
+#### Opening Hayami for the first time (Mac)
+
+Hayami is free and is not notarized by Apple (that requires a paid Apple Developer membership),
+so macOS asks you to confirm before opening it the first time.
+
+1. Double-click Hayami in the Applications folder. You will see **"Hayami" Not Opened**. Click **Done**.
+   (Do not click "Move to Trash".)
+2. Open **System Settings → Privacy & Security** and scroll down to the **Security** section.
+3. Next to **"Hayami" was blocked to protect your Mac**, click **Open Anyway**.
+4. Click **Open Anyway** again, and enter your password (or use Touch ID).
+
+After this, Hayami opens normally.
+
+<details>
+<summary>Using Terminal instead</summary>
+
+If you are comfortable with Terminal, this command does the same thing as the steps above:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Hayami.app
+```
+
+</details>
+
+### Windows
+
+1. Right-click the zip file, choose **Extract All**, and extract it anywhere you like (for example, inside `Documents`).
+2. Double-click `Hayami.exe` inside. There is nothing to install.
+3. To open it from the Start menu or the taskbar, right-click `Hayami.exe` → **Show more options** → **Pin to Start** (or **Pin to taskbar**).
+
+#### Opening Hayami for the first time (Windows)
+
+Hayami is not code-signed (that requires a paid certificate), so the first time you open it,
+you may see **"Windows protected your PC"** (Microsoft Defender SmartScreen).
+
+1. Click **More info**.
+2. Click **Run anyway**.
+
+After this, Hayami opens normally.
+
+> [!TIP]
+> On a work PC, please follow its rules about running apps you installed yourself.
+
+### Updating to a new version
+
+Quit Hayami, and replace the old `Hayami.app` / `Hayami.exe` with the new one.
+Your settings (last folder, sort order, tile size, appearance) are kept.
+**macOS treats each new version as a new app, so you need to do the steps in
+[Opening Hayami for the first time](#opening-hayami-for-the-first-time-mac) again.**
+On Windows, SmartScreen may ask again too.
+
+## How to use
+
+Hayami opens the folder you used last time. The first time, it opens your screenshots folder.
+
+- **Open another folder**: the folder button in the toolbar (on the Mac, also ⌘O; ⇧⌘O goes back to your screenshots folder)
+- **Enter a folder and go back up**: double-click a folder tile (or press Return / Enter). To go up, use the ↑ button, ⌘↑ or delete on the Mac, or Alt+↑ or Backspace on Windows. You can also click a name in the location bar
+- **Copy**: select a tile and press one key ([see above](#why-hayami)). You can also right-click a tile
+- **Zoom**: double-click a tile or press Return / Enter. Press Esc to go back to the grid
+- **Info**: press `i` (on the Mac, also ⌘I) or the ⓘ button in the toolbar to show it on the right
+
+> [!TIP]
+> **Want new screenshots to show up right away? (Mac)**
+> After you take a screenshot, macOS shows a small preview in the corner of the screen and saves the file only after it disappears (about 5 seconds).
+> To save it immediately, press ⇧⌘5 → **Options** and turn off **Show Floating Thumbnail**.
+
+### Keys
+
+Keys without ⌘ / Ctrl are the same on the Mac and on Windows.
+
+| Key | In the grid | While zoomed |
+| --- | --- | --- |
+| ← → ↑ ↓ / `h` `j` `k` `l` | Move (hold to keep moving; ⇧ + arrows selects a range) | Previous / next image |
+| `n` / `p` | | Next / previous image |
+| `gg` / `G`, Home / End | First / last (⇧ Home / End selects a range) | First / last image |
+| Return / Enter, Space | Zoom (or enter a folder) | Back to the grid |
+| Esc | Clear the selection | Back to the grid |
+| delete / Backspace | Go up a folder | Back to the grid |
+| `y` / `Y` / `c` | Copy the image / file / path | Same |
+| `o` | Open in the default app | Open in the default app |
+| `i` | Show / hide info | Show / hide info |
+| `s` / `S` | Next / previous sort order | Next / previous sort order |
+| `r` | Reload | Rotate right (`R` rotates left) |
+| `z` / `Z` | Bigger / smaller tiles | |
+| `+` / `-` | | Zoom in / out |
+| `0` / `f` | | Actual size / fit to window |
+
+Keys with ⌘ / Ctrl:
+
+| Action | Mac | Windows |
+| --- | --- | --- |
+| Copy the image / file / path | ⌘C / ⇧⌘C / ⌥⌘C | Ctrl+C / Ctrl+Alt+C / Ctrl+Shift+C |
+| Select all | ⌘A | Ctrl+A |
+| Bigger / smaller / default tiles (zoom level while zoomed) | ⌘+ / ⌘− / ⌘0 | Ctrl++ / Ctrl+− / Ctrl+0, Ctrl + mouse wheel |
+| Rotate right / left (while zoomed) | ⌘R / ⌘L | Ctrl+R / Ctrl+L |
+| Go up a folder | ⌘↑ | Alt+↑ |
+| Info | ⌘I | |
+| Reload (in the grid) | ⌘R | |
+| Open a folder / your screenshots folder | ⌘O / ⇧⌘O | |
+
+## Feedback
+
+Hayami is in beta, and your feedback will shape 1.0. Please feel free to open an [issue](https://github.com/synchrium/Hayami/issues):
+
+- Whether it works on your Mac or PC (please include the model and OS version)
+- Bugs, or anything that was confusing
+- Ideas: what would make copying screenshots even easier?
+
+## Build from source
+
+### Mac
+
+You need Xcode 27 or later.
+
+1. Clone this repository and open `Hayami.xcodeproj`.
+2. In **Signing & Capabilities**, choose your own team for the Hayami target.
+3. Press ⌘R.
+
+To make the same build as the releases (ad hoc signed, Universal, no personal information inside the app), run:
+
+```sh
+Scripts/build-dist.sh
+```
+
+### Windows
+
+The Windows version lives in `Windows/` (C# and WPF, .NET 10). You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```powershell
+cd Windows
+dotnet run --project Hayami
+```
+
+It also builds on the Mac and Linux (it runs on Windows). To make the same single exe as the releases (x64 and arm64, no .NET install needed), run this on a Mac:
+
+```sh
+Windows/Scripts/build-dist.sh
+```
+
+## License
+
+[MIT License](LICENSE).
+
+Hayami is provided "as is", without warranty of any kind. The author is not liable for any damages arising from its use.
+See [LICENSE](LICENSE) for details.

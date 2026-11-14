@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB347"/><stop offset="1" stop-color="#E8590C"/></linearGradient>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD3FF"/><stop offset="1" stop-color="#3A8EE6"/></linearGradient>
+<linearGradient id="sky2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE2B8"/><stop offset="1" stop-color="#FFC27A"/></linearGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18"/></filter>
+</defs>
+<rect width="1024" height="1024" rx="230" fill="url(#bg)"/><g transform="rotate(-8 470 540)"><rect x="200" y="300" width="500" height="380" rx="40" fill="#FFFFFF"/>
+<clipPath id="c200300"><rect x="235.0" y="335.0" width="430.0" height="310.0" rx="24.0"/></clipPath>
+<g clip-path="url(#c200300)"><rect x="235.0" y="335.0" width="430.0" height="310.0" fill="url(#sky2)"/>
+<circle cx="544.5999999999999" cy="434.2" r="40.300000000000004" fill="#FFF3C4"/>
+<path d="M230.0 645.0 L364.0 474.5 L458.6 558.2 L527.4000000000001 505.5 L670.0 645.0 Z" fill="#2E7D4F"/>
+<path d="M364.0 474.5 L398.4 508.6 L329.6 508.6 Z" fill="#FFFFFF" opacity="0.85"/></g></g><rect x="340" y="350" width="500" height="380" rx="40" fill="#7A2600" opacity="0.35" filter="url(#sh)" transform="translate(14 28)"/><rect x="340" y="350" width="500" height="380" rx="40" fill="#FFFFFF"/>
+<clipPath id="c340350"><rect x="375.0" y="385.0" width="430.0" height="310.0" rx="24.0"/></clipPath>
+<g clip-path="url(#c340350)"><rect x="375.0" y="385.0" width="430.0" height="310.0" fill="url(#sky)"/>
+<circle cx="684.5999999999999" cy="484.2" r="40.300000000000004" fill="#FFF3C4"/>
+<path d="M370.0 695.0 L504.0 524.5 L598.6 608.2 L667.4000000000001 555.5 L810.0 695.0 Z" fill="#2E7D4F"/>
+<path d="M504.0 524.5 L538.4 558.6 L469.6 558.6 Z" fill="#FFFFFF" opacity="0.85"/></g><rect x="110.0" y="400" width="160" height="20" rx="10" fill="#FFFFFF" opacity="0.9"/><rect x="95.0" y="540" width="220" height="20" rx="10" fill="#FFFFFF" opacity="0.9"/><rect x="110.0" y="680" width="160" height="20" rx="10" fill="#FFFFFF" opacity="0.9"/></svg>

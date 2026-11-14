@@ -1,0 +1,309 @@
+﻿<Window x:Class="Hayami.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Hayami"
+        Title="{Binding WindowTitle}" Height="700" Width="1000" Icon="Hayami.ico"
+        PreviewKeyDown="Window_PreviewKeyDown" Activated="Window_Activated" Deactivated="Window_Deactivated">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <!-- タイル 1 枚 -->
+        <DataTemplate x:Key="TileTemplate" DataType="{x:Type local:TileViewModel}">
+            <Grid Margin="6" ToolTip="{Binding Name}" Background="Transparent"
+                  Loaded="Tile_Loaded" Unloaded="Tile_Unloaded" DataContextChanged="Tile_DataContextChanged"
+                  MouseLeftButtonDown="Tile_MouseLeftButtonDown"
+                  MouseRightButtonDown="Tile_MouseRightButtonDown"
+                  ContextMenuOpening="Tile_ContextMenuOpening"
+                  MouseLeftButtonUp="Tile_MouseLeftButtonUp" PreviewMouseMove="Tile_PreviewMouseMove">
+                <Grid.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="{local:T '画像をコピー'}" InputGestureText="Ctrl+C" Click="CopyImage_Click" />
+                        <MenuItem Header="{local:T 'ファイルをコピー'}" InputGestureText="Ctrl+Alt+C" Click="CopyFile_Click" />
+                        <MenuItem Header="{local:T 'パスをコピー'}" InputGestureText="Ctrl+Shift+C" Click="CopyPath_Click" />
+                        <Separator />
+                        <MenuItem Header="{local:T '既定のアプリで開く'}" InputGestureText="O" Click="OpenDefault_Click" />
+                        <MenuItem Header="{local:T 'エクスプローラーで表示'}" Click="Reveal_Click" />
+                    </ContextMenu>
+                </Grid.ContextMenu>
+                <!-- 選んでいるときの背景（色の薄いアクセントカラー） -->
+                <Border CornerRadius="10" Opacity="0.25"
+                        Background="{DynamicResource SelectionBrush}"
+                        Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}" />
+                <Border CornerRadius="10" BorderThickness="2" Padding="8">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderBrush" Value="Transparent" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                    <Setter Property="BorderBrush"
+                                            Value="{DynamicResource SelectionBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel>
+                        <Image Width="{Binding Side}" Height="{Binding Side}" Source="{Binding Thumbnail}"
+                               Stretch="Uniform" StretchDirection="DownOnly"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                        <TextBlock Text="{Binding Name}" Width="{Binding Side}" Margin="0,6,0,0"
+                                   FontSize="12" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <!-- 何枚か選んでいるときの「いま見ている 1 枚」は枠を太く（重ねて描くので中身はずれない） -->
+                <Border CornerRadius="10" BorderThickness="4" IsHitTestVisible="False"
+                        BorderBrush="{DynamicResource SelectionBrush}"
+                        Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVisibility}}" />
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
+
+    <DockPanel>
+        <!-- ステータスバー（窓の下）。左は枚数など、右は選んでいる画像の画素・大きさ（拡大中は倍率・回転も） -->
+        <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" Padding="12,4"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding StatusRight}" FontSize="12" Opacity="0.75" />
+                <TextBlock Text="{Binding StatusLeft}" FontSize="12" Opacity="0.75" TextTrimming="CharacterEllipsis"
+                           Margin="0,0,16,0" />
+            </DockPanel>
+        </Border>
+
+        <!-- 上の 1 行：左に ↑ とパンくずリスト（エクスプローラーと同じ）、右にアイコンだけのボタン（Mac 版と同じ順） -->
+        <DockPanel DockPanel.Dock="Top" Margin="10,8,10,6">
+            <DockPanel.Resources>
+                <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                    <Setter Property="Focusable" Value="False" />
+                    <Setter Property="Padding" Value="10,6" />
+                    <Setter Property="Margin" Value="6,0,0,0" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                </Style>
+                <Style x:Key="Icon" TargetType="TextBlock">
+                    <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+                    <Setter Property="FontSize" Value="14" />
+                </Style>
+            </DockPanel.Resources>
+
+            <Button DockPanel.Dock="Left" Click="GoUp_Click" IsEnabled="{Binding CanGoUp}" Style="{StaticResource IconButton}"
+                    Margin="0,0,6,0" ToolTip="{local:T '上のフォルダへ（Backspace・Alt＋↑）'}">
+                <TextBlock Text="&#xE74A;" Style="{StaticResource Icon}" />
+            </Button>
+
+            <!-- 右のボタン（右から：詳細・外観・フォルダを開く・読み直す・並び順・タイルの大きさ） -->
+            <ToggleButton DockPanel.Dock="Right" IsChecked="{Binding ShowInfo, Mode=OneWay}" Click="Info_Click"
+                          ToolTip="{local:T '詳細（I）'}">
+                <ToggleButton.Style>
+                    <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                        <Setter Property="Focusable" Value="False" />
+                        <Setter Property="Padding" Value="10,6" />
+                        <Setter Property="Margin" Value="6,0,0,0" />
+                        <Setter Property="VerticalAlignment" Value="Center" />
+                    </Style>
+                </ToggleButton.Style>
+                <TextBlock Text="&#xE946;" Style="{StaticResource Icon}" />
+            </ToggleButton>
+            <Button DockPanel.Dock="Right" Click="Theme_Click" Style="{StaticResource IconButton}" ToolTip="{local:T '外観'}">
+                <TextBlock Text="&#xE790;" Style="{StaticResource Icon}" />
+            </Button>
+            <Button DockPanel.Dock="Right" Click="OpenFolder_Click" Style="{StaticResource IconButton}"
+                    ToolTip="{local:T 'フォルダを開く…'}">
+                <TextBlock Text="&#xE838;" Style="{StaticResource Icon}" />
+            </Button>
+            <Button DockPanel.Dock="Right" Click="Reload_Click" Style="{StaticResource IconButton}" ToolTip="{local:T '読み直す'}">
+                <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}" />
+            </Button>
+            <Button DockPanel.Dock="Right" Click="Sort_Click" Style="{StaticResource IconButton}" ToolTip="{local:T '並び順'}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE8CB;" Style="{StaticResource Icon}" />
+                    <TextBlock Text="&#xE70D;" Style="{StaticResource Icon}" FontSize="9" Margin="6,0,0,0"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <!-- タイルの大きさ（拡大中は出さない） -->
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,6,0" VerticalAlignment="Center"
+                        ToolTip="{local:T 'タイルの大きさ（Ctrl＋ホイール）'}">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsZoomed}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <TextBlock Text="&#xE91B;" Style="{StaticResource Icon}" FontSize="11" VerticalAlignment="Center" Opacity="0.7" />
+                <Slider Width="120" Margin="8,0" VerticalAlignment="Center" Focusable="False"
+                        Minimum="{x:Static local:FolderModel.MinTileSize}" Maximum="{x:Static local:FolderModel.MaxTileSize}"
+                        Value="{Binding TileSize}" IsMoveToPointEnabled="True" />
+                <TextBlock Text="&#xE91B;" Style="{StaticResource Icon}" FontSize="17" VerticalAlignment="Center" Opacity="0.7" />
+            </StackPanel>
+
+            <!-- いまいる場所の道すじ（名前をクリックするとそこへ戻る） -->
+            <ScrollViewer x:Name="BreadcrumbScroll" VerticalAlignment="Center" HorizontalScrollBarVisibility="Hidden"
+                          VerticalScrollBarVisibility="Disabled" Focusable="False">
+                <ItemsControl ItemsSource="{Binding Breadcrumbs}" Focusable="False" SizeChanged="Breadcrumbs_SizeChanged">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type local:Crumb}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Separator}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="10" VerticalAlignment="Center" Margin="2,0" Opacity="0.6" />
+                                <Button Content="{Binding Name}" Click="Crumb_Click" Focusable="False"
+                                        Background="Transparent" BorderThickness="0" Padding="6,3" ToolTip="{Binding Path}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+
+        <!-- 詳細（右の欄、TUI 版の i） -->
+        <Border DockPanel.Dock="Right" Width="300" BorderThickness="1,0,0,0"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                Visibility="{Binding ShowInfo, Converter={StaticResource BoolToVisibility}}">
+            <Grid>
+                <TextBlock Text="{Binding InfoPlaceholder}" Opacity="0.6" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Info}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+                    <StackPanel Margin="16" DataContext="{Binding Info}">
+                        <ItemsControl ItemsSource="{Binding Sections}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:InfoSection}">
+                                    <StackPanel Margin="0,0,0,16">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14"
+                                                   Margin="0,0,0,6" />
+                                        <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type local:InfoRow}">
+                                                    <StackPanel Margin="0,0,0,6">
+                                                        <TextBlock Text="{Binding Label}" FontSize="11" Opacity="0.65" />
+                                                        <!-- 選んでコピーできるように TextBox（枠なし・読むだけ） -->
+                                                        <TextBox Text="{Binding Value, Mode=OneWay}" IsReadOnly="True"
+                                                                 TextWrapping="Wrap" BorderThickness="0" Padding="0"
+                                                                 Background="Transparent" MinHeight="0" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Content="{local:T '地図で開く'}" Click="OpenMap_Click" HorizontalAlignment="Left"
+                                Margin="0,0,0,8" Focusable="False">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Coordinate}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="{local:T 'エクスプローラーで表示'}" Click="Reveal_Click" HorizontalAlignment="Left"
+                                Focusable="False" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <Grid>
+            <!-- タイルの一覧：行ごとに並べ、見えている行だけを作る -->
+            <ItemsControl x:Name="RowsView" ItemsSource="{Binding Rows}" Focusable="True"
+                          FocusVisualStyle="{x:Null}"
+                          PreviewMouseWheel="RowsView_PreviewMouseWheel"
+                          Padding="{x:Static local:MainWindow.GridPaddingThickness}"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
+                          VirtualizingPanel.ScrollUnit="Pixel"
+                          SizeChanged="RowsView_SizeChanged"
+                          MouseLeftButtonDown="RowsView_MouseLeftButtonDown">
+                <ItemsControl.Template>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ScrollViewer CanContentScroll="True" Focusable="False" Background="Transparent"
+                                      HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter Margin="{TemplateBinding Padding}" />
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ItemsControl.Template>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type local:RowViewModel}">
+                        <ItemsControl ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource TileTemplate}"
+                                      Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- 1 枚を大きく見る（TUI 版の Enter） -->
+            <Grid x:Name="ZoomPanel" Visibility="{Binding IsZoomed, Converter={StaticResource BoolToVisibility}}"
+                  Background="Transparent">
+                <ScrollViewer x:Name="ZoomScroll" Focusable="False"
+                              HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"
+                              SizeChanged="ZoomScroll_SizeChanged"
+                              PreviewMouseLeftButtonDown="ZoomScroll_MouseLeftButtonDown"
+                              PreviewMouseMove="ZoomScroll_MouseMove"
+                              PreviewMouseLeftButtonUp="ZoomScroll_MouseLeftButtonUp"
+                              PreviewMouseWheel="ZoomScroll_MouseWheel">
+                    <Grid Background="Transparent">
+                        <!-- 窓が前にあるときだけアクセントカラーの細い縁（キーが Hayami に届く目印） -->
+                        <Border HorizontalAlignment="Center" VerticalAlignment="Center" BorderThickness="2"
+                                BorderBrush="{DynamicResource ZoomFrameBrush}">
+                            <Image x:Name="ZoomImage" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
+                <TextBlock x:Name="ZoomMessage" Text="{local:T '画像を開けません'}" FontSize="16" Visibility="Collapsed"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- コピーしたあとに少しだけ出す知らせ -->
+            <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,20"
+                    Padding="16,8" CornerRadius="16" IsHitTestVisible="False"
+                    Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Toast}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding Toast}" FontWeight="Medium" />
+            </Border>
+
+            <!-- 画像がない・開けないとき -->
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                        Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding Message}" FontSize="16" TextAlignment="Center" TextWrapping="Wrap"
+                           MaxWidth="480" Margin="0,0,0,16" />
+                <Button Content="{local:T 'フォルダを開く…'}" Click="OpenFolder_Click" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+</Window>

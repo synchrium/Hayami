@@ -1,0 +1,71 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:1.00000,0.70196,0.27843,1.00000",
+      "extended-srgb:0.90980,0.34902,0.04706,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "photo.svg",
+          "name": "photo"
+        }
+      ],
+      "name": "Photo",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "streaks.svg",
+          "name": "streaks",
+          "opacity": 0.9
+        }
+      ],
+      "name": "Streaks",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.2
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.2
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "tiles.svg",
+          "name": "tiles",
+          "opacity": 0.45
+        }
+      ],
+      "name": "Tiles",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

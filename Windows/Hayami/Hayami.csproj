@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- Mac でもビルドだけはできるように（動かすのは Windows） -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>Hayami</RootNamespace>
+    <Version>0.1.0</Version>
+    <Product>Hayami</Product>
+    <Company>synchrium</Company>
+    <Copyright>Copyright (c) 2026 synchrium</Copyright>
+    <!-- アプリのアイコン（エクスプローラー・タスクバー）。元の絵は Design/AppIcon.svg -->
+    <ApplicationIcon>Hayami.ico</ApplicationIcon>
+    <!-- 開発中のビルドは、窓のタイトルにビルドした日時を出して見分けられるように -->
+    <!-- 配る用（Release）では .NET が自動で入れる git のコミット番号も入れず、0.1.0 だけにする -->
+    <IncludeSourceRevisionInInformationalVersion Condition="'$(Configuration)' == 'Debug'">true</IncludeSourceRevisionInInformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion Condition="'$(Configuration)' != 'Debug'">false</IncludeSourceRevisionInInformationalVersion>
+    <SourceRevisionId Condition="'$(Configuration)' == 'Debug'">$([System.DateTime]::Now.ToString("MM-dd HH:mm"))</SourceRevisionId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 窓の左上・Alt+Tab のアイコン -->
+    <Resource Include="Hayami.ico" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,106 @@
+//
+//  ThumbnailView.swift
+//  Hayami
+//
+//  Created by synchrium on 2026/11/10
+//
+//  Copyright (C) 2026  synchrium
+//
+
+import AppKit
+import QuickLookThumbnailing
+import SwiftUI
+
+/// 縮小画像を作って覚えておく（Finder と同じ QuickLook の仕組み）
+final class ThumbnailCache {
+    static let shared = ThumbnailCache()
+    private let cache = NSCache<NSString, NSImage>()
+    /// ファイルごとに最後に作った縮小画像（ドラッグの見た目に使う）
+    private let latest = NSCache<NSURL, NSImage>()
+
+    func latestThumbnail(for url: URL) -> NSImage? { latest.object(forKey: url as NSURL) }
+
+    func thumbnail(for item: ImageItem, side: CGFloat) async -> NSImage? {
+        // フォルダは Finder と同じアイコン
+        if item.isFolder {
+            let icon = NSWorkspace.shared.icon(forFile: item.url.path)
+            icon.size = NSSize(width: side, height: side)
+            return icon
+        }
+        // 同じ名前で上書きされたときに古い縮小画像を出さないよう、更新時刻も鍵に入れる
+        let key = "\(item.url.path)|\(item.modified.timeIntervalSince1970)|\(Int(side))" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        let scale = NSScreen.main?.backingScaleFactor ?? 2
+        let request = QLThumbnailGenerator.Request(
+            fileAt: item.url, size: CGSize(width: side, height: side),
+            scale: scale, representationTypes: .thumbnail)
+        // 撮った直後は書き込みが終わっていないことがあるので、何回かやり直す
+        for attempt in 0..<4 {
+            if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) {
+                let image = rep.nsImage
+                cache.setObject(image, forKey: key)
+                latest.setObject(image, forKey: item.url as NSURL)
+                return image
+            }
+            if Task.isCancelled || attempt == 3 { break }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return nil
+    }
+}
+
+/// タイル 1 枚
+struct TileView: View {
+    let item: ImageItem
+    let side: CGFloat
+    let isSelected: Bool
+    /// 何枚か選んでいるときの「いま見ている 1 枚」（枠を太く）
+    var isCurrent = false
+    @State private var image: NSImage?
+    /// 窓が後ろにあるときは選択を灰色に（Finder と同じ。キーが Hayami に届くかの目印）
+    @Environment(\.controlActiveState) private var activeState
+    private var tint: Color { activeState == .inactive ? .gray : .accentColor }
+
+    /// スライダーを動かすたびに作り直さないよう、縮小画像は 160 刻みの大きさで作る
+    private var thumbSide: CGFloat { (side / 160).rounded(.up) * 160 }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                if let image {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFit()
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+            }
+            .frame(width: side, height: side)
+
+            // フォルダは Finder と同じ表示名（Downloads → ダウンロード、.localized を外す）
+            Text(item.isFolder ? FileManager.default.displayName(atPath: item.url.path) : item.url.lastPathComponent)
+                .font(.caption)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(width: side)
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(isSelected ? tint.opacity(0.25) : Color.clear))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(isSelected ? tint : Color.clear, lineWidth: isCurrent ? 4 : 2))
+        .contentShape(Rectangle())
+        .task(id: ThumbKey(item: item, side: thumbSide)) {
+            if let better = await ThumbnailCache.shared.thumbnail(for: item, side: thumbSide) {
+                image = better
+            }
+        }
+    }
+}
+
+private struct ThumbKey: Hashable {
+    let item: ImageItem
+    let side: CGFloat
+}
