@@ -75,7 +75,7 @@ Hayami なら、3 種類のコピーがどれもキー 1 つです。
 まだ確かめていないもの：macOS 14〜26、Intel の Mac、Windows 10。
 試した方は [教えてください](https://github.com/synchrium/Hayami/issues)。
 
-## 入れ方
+## インストール方法
 
 [リリースのページ](https://github.com/synchrium/Hayami/releases) から、使うものをダウンロードします（一番上が最新です）。
 
