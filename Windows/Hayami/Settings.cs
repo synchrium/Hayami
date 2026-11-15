@@ -20,6 +20,8 @@ public sealed class Settings
     public bool ShowInfo { get; set; }
     /// <summary>外観：System（Windows に合わせる）・Light・Dark</summary>
     public string Theme { get; set; } = "System";
+    /// <summary>お気に入りのフォルダ（null ならまだ決めていない＝スクショのフォルダだけ）</summary>
+    public List<string>? Favorites { get; set; }
 
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Hayami", "settings.json");

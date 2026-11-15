@@ -21,7 +21,8 @@ final class DragSource: NSObject, NSDraggingSource {
     /// macOS はこれを窓を出たときに 1 回だけ聞くので、ドラッグの途中で ⌘ を押しても切り替わらない
     func draggingSession(_ session: NSDraggingSession,
                          sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        guard context == .outsideApplication else { return [] }
+        // Hayami の中（フォルダのタイルへ）は移動
+        guard context == .outsideApplication else { return .move }
         return moveMode || NSEvent.modifierFlags.contains(.command) ? [.move, .generic] : .copy
     }
 

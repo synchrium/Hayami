@@ -35,6 +35,10 @@ public sealed class TileViewModel(ImageItem item, double side) : ObservableObjec
     /// <summary>何枚か選んでいるときの「いま見ている 1 枚」（枠を太く）</summary>
     public bool IsCurrent { get => isCurrent; set => Set(ref isCurrent, value); }
 
+    private bool isDropTarget;
+    /// <summary>画像をドラッグして重ねているフォルダのタイル（枠を出す）</summary>
+    public bool IsDropTarget { get => isDropTarget; set => Set(ref isDropTarget, value); }
+
     private BitmapSource? thumbnail;
     public BitmapSource? Thumbnail { get => thumbnail; private set => Set(ref thumbnail, value); }
 

@@ -14,7 +14,8 @@
                   MouseLeftButtonDown="Tile_MouseLeftButtonDown"
                   MouseRightButtonDown="Tile_MouseRightButtonDown"
                   ContextMenuOpening="Tile_ContextMenuOpening"
-                  MouseLeftButtonUp="Tile_MouseLeftButtonUp" PreviewMouseMove="Tile_PreviewMouseMove">
+                  MouseLeftButtonUp="Tile_MouseLeftButtonUp" PreviewMouseMove="Tile_PreviewMouseMove"
+                  AllowDrop="True" DragOver="Tile_DragOver" DragLeave="Tile_DragLeave" Drop="Tile_Drop">
                 <Grid.ContextMenu>
                     <ContextMenu>
                         <MenuItem Header="{local:T '画像をコピー'}" InputGestureText="Ctrl+C" Click="CopyImage_Click" />
@@ -23,6 +24,10 @@
                         <Separator />
                         <MenuItem Header="{local:T '既定のアプリで開く'}" InputGestureText="O" Click="OpenDefault_Click" />
                         <MenuItem Header="{local:T 'エクスプローラーで表示'}" Click="Reveal_Click" />
+                        <MenuItem Header="{local:T '名前の変更'}" InputGestureText="F2" Click="Rename_Click" />
+                        <!-- フォルダのタイルでは隠す（Tile_ContextMenuOpening） -->
+                        <Separator Tag="trash" />
+                        <MenuItem Tag="trash" Header="{local:T 'ごみ箱へ移動'}" InputGestureText="Delete" Click="Recycle_Click" />
                     </ContextMenu>
                 </Grid.ContextMenu>
                 <!-- 選んでいるときの背景（色の薄いアクセントカラー） -->
@@ -53,6 +58,10 @@
                 <Border CornerRadius="10" BorderThickness="4" IsHitTestVisible="False"
                         BorderBrush="{DynamicResource SelectionBrush}"
                         Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVisibility}}" />
+                <!-- 画像をドラッグして重ねているフォルダ -->
+                <Border CornerRadius="10" BorderThickness="3" IsHitTestVisible="False"
+                        BorderBrush="{DynamicResource SelectionBrush}"
+                        Visibility="{Binding IsDropTarget, Converter={StaticResource BoolToVisibility}}" />
             </Grid>
         </DataTemplate>
     </Window.Resources>
@@ -103,6 +112,26 @@
             </ToggleButton>
             <Button DockPanel.Dock="Right" Click="Theme_Click" Style="{StaticResource IconButton}" ToolTip="{local:T '外観'}">
                 <TextBlock Text="&#xE790;" Style="{StaticResource Icon}" />
+            </Button>
+            <!-- お気に入りのフォルダ（いまのフォルダが入っていれば塗りつぶし） -->
+            <Button DockPanel.Dock="Right" Click="Favorites_Click" Style="{StaticResource IconButton}"
+                    ToolTip="{local:T 'お気に入りのフォルダ（1〜9 のキーで開く）'}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock>
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                                <Setter Property="Text" Value="&#xE734;" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                        <Setter Property="Text" Value="&#xE735;" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="&#xE70D;" Style="{StaticResource Icon}" FontSize="9" Margin="6,0,0,0"
+                               VerticalAlignment="Center" />
+                </StackPanel>
             </Button>
             <Button DockPanel.Dock="Right" Click="OpenFolder_Click" Style="{StaticResource IconButton}"
                     ToolTip="{local:T 'フォルダを開く…'}">

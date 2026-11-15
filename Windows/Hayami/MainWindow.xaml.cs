@@ -5,6 +5,7 @@
 //  Copyright (C) 2026  synchrium
 //
 
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -127,6 +128,12 @@ public partial class MainWindow : Window
     /// <summary>上で Ctrl＋クリックとして扱ったときは、右クリックのメニューを出さない</summary>
     private void Tile_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
+        // フォルダはごみ箱に入れないので、その項目を隠す
+        if (sender is FrameworkElement { ContextMenu: { } menu, DataContext: TileViewModel tile })
+        {
+            foreach (var item in menu.Items.OfType<FrameworkElement>().Where(i => Equals(i.Tag, "trash")))
+                item.Visibility = tile.IsFolder ? Visibility.Collapsed : Visibility.Visible;
+        }
         if (!suppressMenu) return;
         suppressMenu = false;
         e.Handled = true;
@@ -145,6 +152,73 @@ public partial class MainWindow : Window
     private void CopyPath_Click(object sender, RoutedEventArgs e) => model.CopyPath();
     private void OpenDefault_Click(object sender, RoutedEventArgs e) => model.OpenInDefaultApp();
     private void Reveal_Click(object sender, RoutedEventArgs e) => model.RevealInExplorer();
+    private void Recycle_Click(object sender, RoutedEventArgs e) => MoveToRecycleBin();
+    private void Rename_Click(object sender, RoutedEventArgs e) => Rename();
+
+    private void NewFolder() =>
+        model.NewFolder(name => NameDialog.Ask(this, L.T("新しいフォルダー"), L.T("フォルダーの名前を入れてください。"), name, name.Length));
+
+    private void Rename() =>
+        model.Rename((name, isFolder) =>
+        {
+            var ext = isFolder ? "" : Path.GetExtension(name);
+            return NameDialog.Ask(this, L.T("名前の変更"), L.T("新しい名前を入れてください。"), name, name.Length - ext.Length);
+        });
+
+    // MARK: - フォルダのタイルへドラッグ（Hayami の中で移動）
+
+    /// <summary>Hayami の中から始めたドラッグか（ほかのアプリからのドラッグでは移さない）</summary>
+    private bool draggingInside;
+
+    private static TileViewModel? FolderTile(object sender) =>
+        (sender as FrameworkElement)?.DataContext is TileViewModel { IsFolder: true } tile ? tile : null;
+
+    private void Tile_DragOver(object sender, DragEventArgs e)
+    {
+        var tile = FolderTile(sender);
+        if (tile == null || !draggingInside || !e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            e.Effects = DragDropEffects.None;
+        }
+        else
+        {
+            e.Effects = (e.AllowedEffects & DragDropEffects.Move) != 0 ? DragDropEffects.Move : DragDropEffects.Copy;
+            tile.IsDropTarget = true;
+        }
+        e.Handled = true;
+    }
+
+    private void Tile_DragLeave(object sender, DragEventArgs e)
+    {
+        if (FolderTile(sender) is { } tile) tile.IsDropTarget = false;
+    }
+
+    private void Tile_Drop(object sender, DragEventArgs e)
+    {
+        var tile = FolderTile(sender);
+        if (tile == null) return;
+        tile.IsDropTarget = false;
+        if (!draggingInside || e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
+        var destination = tile.Item.Path;
+        // ドラッグが終わってから移す（DoDragDrop の中でファイルを動かさない）
+        Dispatcher.BeginInvoke(() => model.MoveInto(paths, destination));
+        e.Effects = DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    /// <summary>ごみ箱へ（Delete・右クリック）。ごみ箱のない場所では、すぐに消してよいかを聞く（「いいえ」が既定）</summary>
+    private void MoveToRecycleBin()
+    {
+        model.MoveToRecycleBin(list =>
+        {
+            var message = list.Count == 1
+                ? L.F("“{0}” を完全に削除しますか？", Path.GetFileName(list[0].Path))
+                : L.F("{0} 個の項目を完全に削除しますか？", list.Count);
+            message += "\n\n" + L.T("この場所にはごみ箱がありません。削除すると元に戻せません。");
+            return MessageBox.Show(this, message, "Hayami", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                                   MessageBoxResult.No) == MessageBoxResult.Yes;
+        });
+    }
 
     private void Tile_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -221,6 +295,7 @@ public partial class MainWindow : Window
         data.SetData("Preferred DropEffect", new System.IO.MemoryStream(BitConverter.GetBytes(move ? 2 : 1)));
         DragImage.Attach(data, targets.Select(t => t.Thumbnail).OfType<BitmapSource>().ToList(),
                          VisualTreeHelper.GetDpi(this).DpiScaleX);
+        draggingInside = true;
         try
         {
             DragDrop.DoDragDrop(source, data, move ? DragDropEffects.Move : DragDropEffects.Copy);
@@ -228,6 +303,10 @@ public partial class MainWindow : Window
         catch
         {
             // 受け取る側のアプリでエラーになっても、Hayami は止めない
+        }
+        finally
+        {
+            draggingInside = false;
         }
     }
 
@@ -465,6 +544,9 @@ public partial class MainWindow : Window
                 case (Key.C, ModifierKeys.Shift): model.CopyPath(); break;
                 case (Key.C, ModifierKeys.Alt): model.CopyFile(); break;
                 case (Key.A, ModifierKeys.None): model.SelectAll(); break;
+                case (Key.Z, ModifierKeys.None): model.Undo(); break; // ごみ箱に入れた・移した・名前を変えたのを戻す
+                case (Key.N, ModifierKeys.Shift): NewFolder(); break; // 新しいフォルダ（エクスプローラーと同じ）
+                case (Key.D, ModifierKeys.None): model.ToggleFavorite(); break; // お気に入りに足す / 外す（ブラウザと同じ）
                 case (Key.R, ModifierKeys.None) when model.IsZoomed: Rotate(clockwise: true); break;
                 case (Key.L, ModifierKeys.None) when model.IsZoomed: Rotate(clockwise: false); break;
                 default: return;
@@ -522,6 +604,12 @@ public partial class MainWindow : Window
             case Key.O: model.OpenInDefaultApp(); e.Handled = true; return;
             case Key.S: model.CycleSortOrder(forward: !shift); e.Handled = true; return;
             case Key.I: model.ShowInfo = !model.ShowInfo; e.Handled = true; return;
+            // ごみ箱へ（エクスプローラーと同じ Delete。Backspace は今までどおり上のフォルダへ・一覧に戻る）
+            case Key.Delete when !shift: MoveToRecycleBin(); e.Handled = true; return;
+            case Key.F2: Rename(); e.Handled = true; return; // 名前の変更（エクスプローラーと同じ）
+            // お気に入りのフォルダへ（1〜9 番目）
+            case >= Key.D1 and <= Key.D9 when !shift: model.OpenFavorite(key - Key.D1); e.Handled = true; return;
+            case >= Key.NumPad1 and <= Key.NumPad9: model.OpenFavorite(key - Key.NumPad1); e.Handled = true; return;
         }
 
         if (model.IsZoomed)
@@ -637,6 +725,39 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
     private void OpenMap_Click(object sender, RoutedEventArgs e) => model.OpenMap();
+
+    /// <summary>お気に入りのボタン：足す / 外すと、お気に入りのフォルダの一覧（1〜9 の番号つき）</summary>
+    private void Favorites_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu
+        {
+            PlacementTarget = (UIElement)sender,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+        };
+        var toggle = new MenuItem
+        {
+            Header = L.T(model.IsFavorite ? "このフォルダをお気に入りから外す" : "このフォルダをお気に入りに追加"),
+            InputGestureText = "Ctrl+D",
+            IsEnabled = model.Folder != null,
+        };
+        toggle.Click += (_, _) => model.ToggleFavorite();
+        menu.Items.Add(toggle);
+        if (model.Favorites.Count > 0) menu.Items.Add(new Separator());
+        for (var i = 0; i < model.Favorites.Count; i++)
+        {
+            var index = i;
+            var item = new MenuItem
+            {
+                Header = KnownFolders.DisplayName(model.Favorites[i]),
+                InputGestureText = i < 9 ? (i + 1).ToString() : "",
+                ToolTip = model.Favorites[i],
+            };
+            item.Click += (_, _) => model.OpenFavorite(index);
+            menu.Items.Add(item);
+        }
+        menu.Closed += (_, _) => RowsView.Focus();
+        menu.IsOpen = true;
+    }
 
     /// <summary>並び順のボタン：4 つから選ぶメニューを出す（いまの並び順に印）</summary>
     private void Sort_Click(object sender, RoutedEventArgs e)

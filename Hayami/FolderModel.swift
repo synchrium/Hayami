@@ -284,6 +284,60 @@ final class FolderModel {
         isZoomed = selection != nil
     }
 
+    // MARK: - お気に入りのフォルダ
+
+    /// お気に入りのフォルダ（☆ のメニュー・1〜9 のキー）。次の起動でも覚えておく。はじめはスクショのフォルダだけ
+    private(set) var favorites: [URL] = {
+        guard let paths = UserDefaults.standard.stringArray(forKey: "favorites") else {
+            return [FolderModel.screenshotFolder()]
+        }
+        return paths.map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }() {
+        didSet { UserDefaults.standard.set(favorites.map(\.path), forKey: "favorites") }
+    }
+
+    private static func samePath(_ a: URL, _ b: URL) -> Bool {
+        a.standardizedFileURL.path == b.standardizedFileURL.path
+    }
+
+    /// いまのフォルダがお気に入りに入っているか（☆ を塗りつぶす）
+    var isFavorite: Bool {
+        guard let folder else { return false }
+        return favorites.contains { Self.samePath($0, folder) }
+    }
+
+    /// いまのフォルダをお気に入りに足す / 外す（⌘D）
+    func toggleFavorite() {
+        guard let folder else { return }
+        let name = FileManager.default.displayName(atPath: folder.path)
+        if isFavorite {
+            favorites.removeAll { Self.samePath($0, folder) }
+            showToast(String(localized: "“\(name)” をお気に入りから外しました"))
+        } else {
+            favorites.append(folder)
+            showToast(String(localized: "“\(name)” をお気に入りに追加しました"))
+        }
+    }
+
+    /// お気に入りのフォルダを開く（☆ のメニュー・1〜9 のキー）
+    func openFavorite(at index: Int) {
+        guard favorites.indices.contains(index) else { return }
+        let url = favorites[index]
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else {
+            showToast(String(localized: "フォルダが見つかりません"))
+            return
+        }
+        if let folder, Self.samePath(folder, url) { return }
+        open(url)
+    }
+
+    /// メニューに出す名前（1〜9 の番号つき）
+    func favoriteTitle(at index: Int) -> String {
+        let name = FileManager.default.displayName(atPath: favorites[index].path)
+        return index < 9 ? "\(index + 1)　\(name)" : name
+    }
+
     // MARK: - フォルダの移動
 
     /// 1 つ上のフォルダがあるか
@@ -457,6 +511,251 @@ final class FolderModel {
         Clipboard.copyPaths(targets.map(\.url))
         showToast(targets.count == 1 ? String(localized: "パスをコピーしました")
                                      : String(localized: "パスを \(targets.count) 個コピーしました"))
+    }
+
+    // MARK: - ゴミ箱
+
+    /// ⌘Z で取り消せる、最後にしたこと（ゴミ箱に入れた・フォルダへ移した）。from が元の場所、to がいまの場所
+    private enum UndoAction {
+        case trash([(from: URL, to: URL)])
+        case move([(from: URL, to: URL)])
+        case rename([(from: URL, to: URL)])
+    }
+    private var lastAction: UndoAction?
+    var canUndo: Bool { lastAction != nil }
+
+    /// メニューの「取り消す」の名前
+    var undoTitle: String {
+        switch lastAction {
+        case .trash: String(localized: "ゴミ箱に入れたのを取り消す")
+        case .move: String(localized: "移動を取り消す")
+        case .rename: String(localized: "名前の変更を取り消す")
+        case nil: String(localized: "取り消す")
+        }
+    }
+
+    /// ゴミ箱に入れられるものがあるか（フォルダは入れない）
+    var canTrash: Bool { targets().contains { !$0.isFolder } }
+
+    /// 選んでいる画像をゴミ箱に入れる（⌘⌫）。Finder と同じく確かめずに入れる（⌘Z やゴミ箱から戻せるため）。
+    /// フォルダは入れない（中身ごとうっかり消さないように）。
+    /// ゴミ箱のない場所（ネットワークのフォルダなど）では、すぐに消してよいかを必ず聞く
+    func moveToTrash(_ item: ImageItem? = nil) {
+        let targets = targets(item).filter { !$0.isFolder }
+        guard !targets.isEmpty else { return }
+        let wasZoomed = isZoomed
+        let before = wasZoomed ? images : items
+        let firstIndex = before.firstIndex { item in targets.contains { $0.id == item.id } } ?? 0
+
+        var moved: [(from: URL, to: URL)] = []
+        var failed: [ImageItem] = []
+        for target in targets {
+            var result: NSURL?
+            do {
+                try FileManager.default.trashItem(at: target.url, resultingItemURL: &result)
+                if let result { moved.append((target.url, result as URL)) }
+            } catch {
+                failed.append(target)
+            }
+        }
+        var deleted = 0
+        if !failed.isEmpty, confirmDelete(failed) {
+            for target in failed where (try? FileManager.default.removeItem(at: target.url)) != nil {
+                deleted += 1
+            }
+        }
+        guard !moved.isEmpty || deleted > 0 else { return }
+        if !moved.isEmpty { lastAction = .trash(moved) }
+        reloadSelectingNext(before: before, firstIndex: firstIndex, wasZoomed: wasZoomed)
+
+        let count = moved.count + deleted
+        if deleted > 0 {
+            showToast(count == 1 ? String(localized: "削除しました") : String(localized: "\(count) 個を削除しました"))
+        } else {
+            showToast(count == 1 ? String(localized: "ゴミ箱に入れました") : String(localized: "\(count) 個をゴミ箱に入れました"))
+        }
+    }
+
+    /// 消したり移したりしたものの次（なければ前）を選んで、続けて片付けられるように。拡大中なら次の画像を拡大したまま
+    private func reloadSelectingNext(before: [ImageItem], firstIndex: Int, wasZoomed: Bool) {
+        reload()
+        let now = Set((wasZoomed ? images : items).map(\.id))
+        let next = before[firstIndex...].first { now.contains($0.id) } ?? before[..<firstIndex].last { now.contains($0.id) }
+        selection = next?.id
+        isZoomed = wasZoomed && next != nil
+    }
+
+    /// 最後にしたこと（ゴミ箱に入れた・フォルダへ移した）を元に戻す（⌘Z）
+    func undo() {
+        guard let action = lastAction else { return }
+        lastAction = nil
+        let entries: [(from: URL, to: URL)]
+        switch action {
+        case .trash(let list), .move(let list), .rename(let list): entries = list
+        }
+        var restored: Set<String> = []
+        for entry in entries where !FileManager.default.fileExists(atPath: entry.from.path)
+            && (try? FileManager.default.moveItem(at: entry.to, to: entry.from)) != nil {
+            restored.insert(entry.from.standardizedFileURL.path)
+        }
+        guard !restored.isEmpty else {
+            showToast(String(localized: "元に戻せませんでした"))
+            return
+        }
+        let wasZoomed = isZoomed
+        reload()
+        // 戻したものを選び直す（いまのフォルダにあれば）
+        let back = items.filter { restored.contains($0.url.standardizedFileURL.path) }
+        if let first = back.first {
+            selection = first.id
+            keepMarks = true
+            marked = Set(back.map(\.id))
+            keepMarks = false
+            isZoomed = wasZoomed && !first.isFolder
+        }
+        showToast(String(localized: "元に戻しました"))
+    }
+
+    // MARK: - 新しいフォルダ・フォルダへ移動
+
+    /// 同じ名前があれば「名前 2.png」「名前 3.png」…（Finder と同じ）
+    private static func uniqueURL(_ url: URL) -> URL {
+        guard FileManager.default.fileExists(atPath: url.path) else { return url }
+        let dir = url.deletingLastPathComponent()
+        let ext = url.pathExtension
+        let base = url.deletingPathExtension().lastPathComponent
+        for n in 2... {
+            let name = ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"
+            let candidate = dir.appendingPathComponent(name)
+            if !FileManager.default.fileExists(atPath: candidate.path) { return candidate }
+        }
+        return url
+    }
+
+    /// いまのフォルダの中に新しいフォルダを作る（⇧⌘N）。名前を聞いて、作ったら選ぶ
+    func newFolder() {
+        guard let folder else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "新規フォルダ")
+        alert.informativeText = String(localized: "フォルダの名前を入れてください。")
+        let field = NSTextField(string: String(localized: "名称未設定フォルダ"))
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "作成"))
+        alert.addButton(withTitle: String(localized: "キャンセル"))
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !name.contains("/"), !name.contains(":"), !name.hasPrefix(".") else {
+            showToast(String(localized: "この名前は使えません"))
+            return
+        }
+        let url = Self.uniqueURL(folder.appendingPathComponent(name, isDirectory: true))
+        do {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        } catch {
+            showToast(String(localized: "フォルダを作成できませんでした"))
+            return
+        }
+        isZoomed = false
+        reload()
+        selection = items.first { $0.url.standardizedFileURL.path == url.standardizedFileURL.path }?.id
+        showToast(String(localized: "“\(url.lastPathComponent)” を作成しました"))
+    }
+
+    /// 名前を変える（F2・右クリック）。拡張子より前だけを選んだ状態で聞く（Finder と同じく、そのまま打てば拡張子は残る）
+    func rename(_ item: ImageItem? = nil) {
+        guard let item = item ?? selectedItem else { return }
+        let old = item.url.lastPathComponent
+        let alert = NSAlert()
+        alert.messageText = String(localized: "名前を変更")
+        alert.informativeText = String(localized: "新しい名前を入れてください。")
+        let field = NSTextField(string: old)
+        field.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "変更"))
+        alert.addButton(withTitle: String(localized: "キャンセル"))
+        alert.window.initialFirstResponder = field
+        // 窓が出てから、拡張子より前だけを選ぶ
+        let ext = item.url.pathExtension
+        let baseLength = item.isFolder || ext.isEmpty ? (old as NSString).length : (old as NSString).length - (ext as NSString).length - 1
+        RunLoop.main.perform(inModes: [.modalPanel, .default]) {
+            field.currentEditor()?.selectedRange = NSRange(location: 0, length: baseLength)
+        }
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name != old else { return }
+        guard !name.isEmpty, !name.contains("/"), !name.contains(":"), !name.hasPrefix(".") else {
+            showToast(String(localized: "この名前は使えません"))
+            return
+        }
+        let target = item.url.deletingLastPathComponent().appendingPathComponent(name)
+        // 大文字と小文字だけを変えるときは同じものとみなされるので、あるかどうかは調べない
+        if name.lowercased() != old.lowercased(), FileManager.default.fileExists(atPath: target.path) {
+            showToast(String(localized: "同じ名前のものがあります"))
+            return
+        }
+        do {
+            try FileManager.default.moveItem(at: item.url, to: target)
+        } catch {
+            showToast(String(localized: "名前を変更できませんでした"))
+            return
+        }
+        lastAction = .rename([(item.url, target)])
+        let wasZoomed = isZoomed
+        reload()
+        selection = items.first { $0.url.standardizedFileURL.path == target.standardizedFileURL.path }?.id
+        isZoomed = wasZoomed && selection != nil
+    }
+
+    /// フォルダのタイルへドラッグした画像を、そのフォルダへ移す（⌘Z で戻せる）。
+    /// 移すのはいまのフォルダにあるものだけ（ほかのアプリからのドラッグでは動かさない）
+    func move(_ urls: [URL], into destination: URL) -> Bool {
+        let here = Set(items.map { $0.url.standardizedFileURL.path })
+        let destPath = destination.standardizedFileURL.path
+        let sources = urls.filter { url in
+            let path = url.standardizedFileURL.path
+            // フォルダを自分自身や自分の中へは移さない
+            return here.contains(path) && path != destPath && !destPath.hasPrefix(path + "/")
+        }
+        guard !sources.isEmpty else { return false }
+        let wasZoomed = isZoomed
+        let before = items
+        let firstIndex = before.firstIndex { item in sources.contains { $0.standardizedFileURL.path == item.url.standardizedFileURL.path } } ?? 0
+
+        var moved: [(from: URL, to: URL)] = []
+        for url in sources {
+            let target = Self.uniqueURL(destination.appendingPathComponent(url.lastPathComponent))
+            if (try? FileManager.default.moveItem(at: url, to: target)) != nil { moved.append((url, target)) }
+        }
+        guard !moved.isEmpty else {
+            showToast(String(localized: "移動できませんでした"))
+            return false
+        }
+        lastAction = .move(moved)
+        reloadSelectingNext(before: before, firstIndex: firstIndex, wasZoomed: wasZoomed)
+        let name = FileManager.default.displayName(atPath: destination.path)
+        showToast(moved.count == 1 ? String(localized: "“\(name)” に移動しました")
+                                   : String(localized: "\(moved.count) 個を “\(name)” に移動しました"))
+        return true
+    }
+
+    /// ゴミ箱を使えない場所で、すぐに消してよいかを聞く（「キャンセル」が既定）
+    private func confirmDelete(_ list: [ImageItem]) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = list.count == 1
+            ? String(localized: "“\(list[0].url.lastPathComponent)” をすぐに削除しますか？")
+            : String(localized: "\(list.count) 個の項目をすぐに削除しますか？")
+        alert.informativeText = String(localized: "この場所ではゴミ箱を使えません。削除すると元に戻せません。")
+        let delete = alert.addButton(withTitle: String(localized: "削除"))
+        delete.hasDestructiveAction = true
+        delete.keyEquivalent = ""
+        let cancel = alert.addButton(withTitle: String(localized: "キャンセル"))
+        cancel.keyEquivalent = "\r"
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     func openInDefaultApp(_ item: ImageItem? = nil) {

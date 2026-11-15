@@ -7,6 +7,7 @@
 Hayami is a small, free image viewer made for screenshots, **for both Mac and Windows**.
 It shows a folder as a grid of tiles, newest first, and lets you copy **the image itself**, **the file**, or **its path** right from the grid —
 so you can paste a screenshot into a chat, an email, a document, or an AI assistant without opening anything else.
+You can also tidy up as you look: move screenshots to the Trash, sort them into folders, and rename them.
 
 <p align="center">
   <img src="docs/images/hayami-mac-en.png" width="720" alt="Hayami on the Mac"><br>
@@ -47,6 +48,9 @@ On both, the single keys `y` (image), `Y` (file), and `c` (path) work too.
 - **Select several** — ⌘/Ctrl-click, ⇧-click, ⇧ + arrow keys, or Select All. File and path copies include everything you selected
 - **Drag to other apps** — drag one or many tiles. Dragging **copies** by default, so the original stays where it is.
   To **move** instead, hold ⌘ (Mac) or Shift (Windows) *before* you start dragging
+- **Move to Trash** — clean up screenshots you no longer need right where you are (⌘⌫ on the Mac, Delete on Windows; one or many at once). Made a mistake? ⌘Z / Ctrl+Z puts them back. Folders are never moved to the Trash
+- **Tidy up as you look** — create a new folder (⇧⌘N / Ctrl+Shift+N), drag images onto a folder tile to move them in, and rename with F2. All of them can be undone with ⌘Z / Ctrl+Z
+- **Favorite folders** — add folders you use often with ⌘D / Ctrl+D, and open them with **keys 1–9**
 - **Folders inside folders** — subfolders appear as tiles at the top. Open them and go back up; the current location is shown at the bottom (Mac) or the top (Windows) of the window
 - **Zoom** — see one image large; step through the folder, zoom in and out, view at actual size, or **rotate it for viewing** (the file is not changed)
 - **Info** — file size, dimensions, dates, camera details (EXIF), location (GPS) with **Open in Maps**, and text embedded in PNGs
@@ -151,6 +155,14 @@ Hayami opens the folder you used last time. The first time, it opens your screen
 - **Copy**: select a tile and press one key ([see above](#why-hayami)). You can also right-click a tile
 - **Zoom**: double-click a tile or press Return / Enter. Press Esc to go back to the grid
 - **Info**: press `i` (on the Mac, also ⌘I) or the ⓘ button in the toolbar to show it on the right
+- **Move to Trash**: select tiles and press ⌘⌫ on the Mac or Delete on Windows (or right-click). It works while zoomed, too.
+  If you made a mistake, press ⌘Z / Ctrl+Z to put them back where they were (on the Mac, **Put Back** in the Finder's Trash is not available, so drag the file back to its folder instead).
+  In places without a Trash, such as network folders, Hayami asks before deleting
+- **New folders and moving**: press ⇧⌘N / Ctrl+Shift+N and type a name to create a folder. Drag images onto a folder tile to move them into it (one or many at once).
+  Dragging to other apps still copies, as before
+- **Rename**: select a tile and press F2 (fn+F2 on some Mac keyboards), or right-click. The name is selected up to the extension
+- **Favorite folders**: in the folder you have open, press ⌘D / Ctrl+D (or use the ☆ button in the toolbar). Open them from the ☆ menu or with **keys 1–9**.
+  Your screenshots folder is number 1 at first. To remove a folder, do the same thing again in that folder
 
 > [!TIP]
 > **Want new screenshots to show up right away? (Mac)**
@@ -177,6 +189,7 @@ Keys without ⌘ / Ctrl are the same on the Mac and on Windows.
 | `z` / `Z` | Bigger / smaller tiles | |
 | `+` / `-` | | Zoom in / out |
 | `0` / `f` | | Actual size / fit to window |
+| `1`–`9` | Open a favorite folder | Same |
 
 Keys with ⌘ / Ctrl:
 
@@ -187,6 +200,11 @@ Keys with ⌘ / Ctrl:
 | Bigger / smaller / default tiles (zoom level while zoomed) | ⌘+ / ⌘− / ⌘0 | Ctrl++ / Ctrl+− / Ctrl+0, Ctrl + mouse wheel |
 | Rotate right / left (while zoomed) | ⌘R / ⌘L | Ctrl+R / Ctrl+L |
 | Go up a folder | ⌘↑ | Alt+↑ |
+| Move to Trash | ⌘⌫ | Delete |
+| Undo (Move to Trash, move, rename) | ⌘Z | Ctrl+Z |
+| New folder | ⇧⌘N | Ctrl+Shift+N |
+| Rename | F2 | F2 |
+| Add to / remove from Favorites | ⌘D | Ctrl+D |
 | Info | ⌘I | |
 | Reload (in the grid) | ⌘R | |
 | Open a folder / your screenshots folder | ⌘O / ⇧⌘O | |

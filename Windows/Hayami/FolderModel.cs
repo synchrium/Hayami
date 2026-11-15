@@ -37,6 +37,7 @@ public sealed class FolderModel : ObservableObject
             Breadcrumbs = MakeBreadcrumbs(value);
             NotifyTitle();
             Notify(nameof(CanGoUp));
+            Notify(nameof(IsFavorite));
         }
     }
 
@@ -719,6 +720,335 @@ public sealed class FolderModel : ObservableObject
         if (targets.Count == 0) return;
         if (!ClipboardCopy.CopyPaths(targets.Select(t => t.Path))) ShowToast(L.T("パスをコピーできませんでした"));
         else ShowToast(targets.Count == 1 ? L.T("パスをコピーしました") : L.F("パスを {0} 個コピーしました", targets.Count));
+    }
+
+    // MARK: - お気に入りのフォルダ
+
+    /// <summary>お気に入りのフォルダ（☆ のメニュー・1〜9 のキー）。次の起動でも覚えておく。はじめはスクショのフォルダだけ</summary>
+    public IReadOnlyList<string> Favorites => settings.Favorites ??= [KnownFolders.Screenshots()];
+
+    private static bool SamePath(string a, string b)
+    {
+        static string Normalize(string p) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p));
+        try
+        {
+            return string.Equals(Normalize(a), Normalize(b), StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>いまのフォルダがお気に入りに入っているか（☆ を塗りつぶす）</summary>
+    public bool IsFavorite => Folder != null && Favorites.Any(f => SamePath(f, Folder));
+
+    /// <summary>いまのフォルダをお気に入りに足す / 外す（Ctrl+D）</summary>
+    public void ToggleFavorite()
+    {
+        if (Folder == null) return;
+        var list = settings.Favorites ??= [KnownFolders.Screenshots()];
+        var name = KnownFolders.DisplayName(Folder);
+        if (IsFavorite)
+        {
+            list.RemoveAll(f => SamePath(f, Folder));
+            ShowToast(L.F("“{0}” をお気に入りから外しました", name));
+        }
+        else
+        {
+            list.Add(Folder);
+            ShowToast(L.F("“{0}” をお気に入りに追加しました", name));
+        }
+        settings.Save();
+        Notify(nameof(IsFavorite));
+    }
+
+    /// <summary>お気に入りのフォルダを開く（☆ のメニュー・1〜9 のキー）</summary>
+    public void OpenFavorite(int index)
+    {
+        if (index < 0 || index >= Favorites.Count) return;
+        var path = Favorites[index];
+        if (!Directory.Exists(path))
+        {
+            ShowToast(L.T("フォルダが見つかりません"));
+            return;
+        }
+        if (Folder != null && SamePath(Folder, path)) return;
+        Open(path);
+    }
+
+    // MARK: - ごみ箱
+
+    /// <summary>Ctrl+Z で取り消せる、最後にしたこと。ごみ箱に入れたもの、または移した・名前を変えたもの（From が元、To がいま）</summary>
+    private List<RecycledEntry> lastRecycled = [];
+    private List<(string From, string To)> lastMoves = [];
+
+    /// <summary>ごみ箱に入れられるものがあるか（フォルダは入れない）</summary>
+    public bool CanRecycle => Targets().Any(t => !t.IsFolder);
+
+    /// <summary>
+    /// 選んでいる画像をごみ箱に入れる（Delete）。エクスプローラーと同じく確かめずに入れる（Ctrl+Z やごみ箱から戻せるため）。
+    /// フォルダは入れない（中身ごとうっかり消さないように）。
+    /// ごみ箱のない場所（ネットワークの場所など）では、confirmDelete ですぐに消してよいかを必ず聞く
+    /// </summary>
+    public void MoveToRecycleBin(Func<IReadOnlyList<ImageItem>, bool> confirmDelete)
+    {
+        var targets = Targets().Where(t => !t.IsFolder).ToList();
+        if (targets.Count == 0) return;
+        var wasZoomed = IsZoomed;
+        var before = (wasZoomed ? Images : tiles).Select(t => t.Item.Path).ToList();
+        var removing = new HashSet<string>(targets.Select(t => t.Path), StringComparer.OrdinalIgnoreCase);
+        var firstIndex = Math.Max(0, before.FindIndex(removing.Contains));
+
+        var recycled = 0;
+        var entries = new List<RecycledEntry>();
+        var noBin = new List<ImageItem>();
+        var failed = 0;
+        foreach (var target in targets)
+        {
+            if (!RecycleBin.IsAvailable(target.Path))
+            {
+                noBin.Add(target);
+                continue;
+            }
+            if (RecycleBin.Recycle(target.Path, out var entry))
+            {
+                recycled++;
+                if (entry != null) entries.Add(entry);
+            }
+            else
+            {
+                failed++;
+            }
+        }
+        var deleted = 0;
+        if (noBin.Count > 0 && confirmDelete(noBin))
+        {
+            foreach (var target in noBin)
+            {
+                try
+                {
+                    File.Delete(target.Path);
+                    deleted++;
+                }
+                catch
+                {
+                    failed++;
+                }
+            }
+        }
+        if (recycled == 0 && deleted == 0)
+        {
+            if (failed > 0) ShowToast(L.T("ごみ箱へ移動できませんでした"));
+            return;
+        }
+        if (entries.Count > 0)
+        {
+            lastRecycled = entries;
+            lastMoves = [];
+        }
+        ReloadSelectingNext(before, firstIndex, wasZoomed);
+
+        var count = recycled + deleted;
+        if (deleted > 0) ShowToast(count == 1 ? L.T("削除しました") : L.F("{0} 個を削除しました", count));
+        else ShowToast(count == 1 ? L.T("ごみ箱へ移動しました") : L.F("{0} 個をごみ箱へ移動しました", count));
+    }
+
+    /// <summary>消したり移したりしたものの次（なければ前）を選んで、続けて片付けられるように。拡大中なら次の画像を拡大したまま</summary>
+    private void ReloadSelectingNext(List<string> before, int firstIndex, bool wasZoomed)
+    {
+        Reload();
+        var now = (wasZoomed ? Images : tiles).ToDictionary(t => t.Item.Path, StringComparer.OrdinalIgnoreCase);
+        var nextPath = before.Skip(firstIndex).FirstOrDefault(now.ContainsKey)
+                       ?? before.Take(firstIndex).LastOrDefault(now.ContainsKey);
+        Selected = nextPath == null ? null : now[nextPath];
+        IsZoomed = wasZoomed && Selected != null;
+        ScrollRequested?.Invoke();
+    }
+
+    /// <summary>最後にしたこと（ごみ箱に入れた・フォルダへ移した・名前を変えた）を元に戻す（Ctrl+Z）</summary>
+    public void Undo()
+    {
+        if (lastRecycled.Count == 0 && lastMoves.Count == 0) return;
+        var restored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in lastRecycled)
+        {
+            if (RecycleBin.Restore(entry)) restored.Add(entry.Original);
+        }
+        foreach (var (from, to) in lastMoves)
+        {
+            try
+            {
+                if (File.Exists(from) || Directory.Exists(from)) continue;
+                if (Directory.Exists(to)) Directory.Move(to, from);
+                else File.Move(to, from);
+                restored.Add(from);
+            }
+            catch
+            {
+                // 戻せなかったものは飛ばす
+            }
+        }
+        lastRecycled = [];
+        lastMoves = [];
+        if (restored.Count == 0)
+        {
+            ShowToast(L.T("元に戻せませんでした"));
+            return;
+        }
+        var wasZoomed = IsZoomed;
+        Reload();
+        // 戻したものを選び直す（いまのフォルダにあれば）
+        var back = tiles.Where(t => restored.Contains(t.Item.Path)).ToList();
+        if (back.Count > 0)
+        {
+            Selected = back[0];
+            foreach (var t in back) Mark(t);
+            UpdateCurrent();
+            IsZoomed = wasZoomed && !back[0].IsFolder;
+            NotifyTitle();
+            ScrollRequested?.Invoke();
+        }
+        ShowToast(L.T("元に戻しました"));
+    }
+
+    // MARK: - 新しいフォルダ・フォルダへ移動・名前の変更
+
+    /// <summary>同じ名前があれば「名前 (2).png」「名前 (3).png」…（エクスプローラーと同じ）</summary>
+    private static string UniquePath(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path)) return path;
+        var dir = Path.GetDirectoryName(path)!;
+        var ext = Path.GetExtension(path);
+        var name = Path.GetFileNameWithoutExtension(path);
+        for (var n = 2; ; n++)
+        {
+            var candidate = Path.Combine(dir, $"{name} ({n}){ext}");
+            if (!File.Exists(candidate) && !Directory.Exists(candidate)) return candidate;
+        }
+    }
+
+    /// <summary>ファイルやフォルダの名前に使えるか</summary>
+    private static bool IsValidName(string name) =>
+        name.Length > 0 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !name.EndsWith('.') && name.Trim() == name;
+
+    private void SelectPath(string path)
+    {
+        var tile = tiles.FirstOrDefault(t => string.Equals(t.Item.Path, path, StringComparison.OrdinalIgnoreCase));
+        Selected = tile;
+        ScrollRequested?.Invoke();
+    }
+
+    /// <summary>いまのフォルダの中に新しいフォルダを作る（Ctrl+Shift+N）。askName で名前を聞いて、作ったら選ぶ</summary>
+    public void NewFolder(Func<string, string?> askName)
+    {
+        if (Folder == null) return;
+        var name = askName(L.T("新しいフォルダー"))?.Trim();
+        if (name == null) return;
+        if (!IsValidName(name))
+        {
+            ShowToast(L.T("この名前は使えません"));
+            return;
+        }
+        var path = UniquePath(Path.Combine(Folder, name));
+        try
+        {
+            Directory.CreateDirectory(path);
+        }
+        catch
+        {
+            ShowToast(L.T("フォルダを作成できませんでした"));
+            return;
+        }
+        IsZoomed = false;
+        Reload();
+        SelectPath(path);
+        ShowToast(L.F("“{0}” を作成しました", Path.GetFileName(path)));
+    }
+
+    /// <summary>名前を変える（F2・右クリック）。askName には今の名前を渡す（拡張子より前を選んだ状態で聞く）</summary>
+    public void Rename(Func<string, bool, string?> askName)
+    {
+        if (Selected == null) return;
+        var item = Selected.Item;
+        var old = Path.GetFileName(item.Path.TrimEnd(Path.DirectorySeparatorChar));
+        var name = askName(old, item.IsFolder)?.Trim();
+        if (name == null || name == old) return;
+        if (!IsValidName(name))
+        {
+            ShowToast(L.T("この名前は使えません"));
+            return;
+        }
+        var target = Path.Combine(Path.GetDirectoryName(item.Path.TrimEnd(Path.DirectorySeparatorChar))!, name);
+        var caseOnly = string.Equals(name, old, StringComparison.OrdinalIgnoreCase);
+        if (!caseOnly && (File.Exists(target) || Directory.Exists(target)))
+        {
+            ShowToast(L.T("同じ名前のものがあります"));
+            return;
+        }
+        try
+        {
+            if (item.IsFolder) Directory.Move(item.Path, target);
+            else File.Move(item.Path, target);
+        }
+        catch
+        {
+            ShowToast(L.T("名前を変更できませんでした"));
+            return;
+        }
+        lastRecycled = [];
+        lastMoves = [(item.Path, target)];
+        var wasZoomed = IsZoomed;
+        Reload();
+        SelectPath(target);
+        IsZoomed = wasZoomed && Selected != null;
+    }
+
+    /// <summary>
+    /// フォルダのタイルへドラッグした画像を、そのフォルダへ移す（Ctrl+Z で戻せる）。
+    /// 移すのはいまのフォルダにあるものだけ（ほかのアプリからのドラッグでは動かさない）
+    /// </summary>
+    public bool MoveInto(IEnumerable<string> paths, string destination)
+    {
+        var here = new HashSet<string>(tiles.Select(t => t.Item.Path), StringComparer.OrdinalIgnoreCase);
+        var dest = Path.TrimEndingDirectorySeparator(destination);
+        var sources = paths.Where(p => here.Contains(p)
+                                       && !string.Equals(Path.TrimEndingDirectorySeparator(p), dest, StringComparison.OrdinalIgnoreCase)
+                                       && !dest.StartsWith(Path.TrimEndingDirectorySeparator(p) + Path.DirectorySeparatorChar,
+                                                           StringComparison.OrdinalIgnoreCase))
+                           .ToList();
+        if (sources.Count == 0) return false;
+        var wasZoomed = IsZoomed;
+        var before = tiles.Select(t => t.Item.Path).ToList();
+        var moving = new HashSet<string>(sources, StringComparer.OrdinalIgnoreCase);
+        var firstIndex = Math.Max(0, before.FindIndex(moving.Contains));
+
+        var moved = new List<(string From, string To)>();
+        foreach (var source in sources)
+        {
+            var target = UniquePath(Path.Combine(dest, Path.GetFileName(Path.TrimEndingDirectorySeparator(source))));
+            try
+            {
+                if (Directory.Exists(source)) Directory.Move(source, target);
+                else File.Move(source, target);
+                moved.Add((source, target));
+            }
+            catch
+            {
+                // 移せなかったものは飛ばす
+            }
+        }
+        if (moved.Count == 0)
+        {
+            ShowToast(L.T("移動できませんでした"));
+            return false;
+        }
+        lastRecycled = [];
+        lastMoves = moved;
+        ReloadSelectingNext(before, firstIndex, wasZoomed);
+        var name = KnownFolders.DisplayName(dest);
+        ShowToast(moved.Count == 1 ? L.F("“{0}” に移動しました", name) : L.F("{0} 個を “{1}” に移動しました", moved.Count, name));
+        return true;
     }
 
     /// <summary>エクスプローラーで、いま見ている画像（フォルダ）を選んだ状態で開く</summary>

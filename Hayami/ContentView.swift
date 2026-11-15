@@ -18,6 +18,8 @@ struct ContentView: View {
     @State private var gridWidth: CGFloat = 800
     /// gg の 1 回目の g を押した時刻
     @State private var lastG: Date?
+    /// 画像をドラッグして重ねているフォルダのタイル（枠を出す）
+    @State private var dropTarget: ImageItem.ID?
 
     /// タイルの画像の大きさ（スライダー・⌘＋ ⌘− ・z / Z で変える）
     private var side: CGFloat { model.tileSize }
@@ -210,6 +212,12 @@ struct ContentView: View {
             Button { model.chooseFolder() } label: {
                 Label("フォルダを開く…", systemImage: "folder")
             }
+            Menu {
+                FavoritesMenuItems()
+            } label: {
+                Label("お気に入り", systemImage: model.isFavorite ? "star.fill" : "star")
+            }
+            .help("お気に入りのフォルダ（1〜9 のキーで開く）")
             Button { model.showInfo.toggle() } label: {
                 Label("詳細", systemImage: "info.circle")
             }
@@ -254,6 +262,8 @@ struct ContentView: View {
             })
             // ほかのアプリへドラッグ（選んでいる全部。Finder ならコピー、メール・チャットなら添付）
             .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in startDrag(item) })
+            // フォルダのタイルへ画像をドラッグすると、その中へ移す
+            .modifier(FolderDropTarget(item: item, dropTarget: $dropTarget))
             .contextMenu {
                 Button("画像をコピー") { model.copyImage(item) }
                 Button("ファイルをコピー") { model.copyFile(item) }
@@ -265,6 +275,11 @@ struct ContentView: View {
                 }
                 Button("既定のアプリで開く") { model.openInDefaultApp(item) }
                 Button("Finder で表示") { model.revealInFinder(item) }
+                Button("名前を変更…") { model.rename(item) }
+                if !item.isFolder {
+                    Divider()
+                    Button("ゴミ箱に入れる") { model.moveToTrash(item) }
+                }
             }
     }
 
@@ -328,6 +343,10 @@ struct ContentView: View {
         case "i": model.showInfo.toggle(); return .handled
         case "s": model.cycleSortOrder(); return .handled
         case "S": model.cycleSortOrder(forward: false); return .handled
+        // お気に入りのフォルダへ（1〜9 番目）
+        case "1", "2", "3", "4", "5", "6", "7", "8", "9":
+            model.openFavorite(at: Int(press.characters)! - 1)
+            return .handled
         default: break
         }
 
@@ -336,9 +355,10 @@ struct ContentView: View {
             case .leftArrow, .upArrow: model.moveImage(by: -1); return .handled
             case .rightArrow, .downArrow: model.moveImage(by: 1); return .handled
             // Space は Finder のクイックルックと同じく、開く・閉じるのくり返し
-            case .escape, .return, .delete, .space: closeZoom(); return .handled
+            case .escape, .return, .space: closeZoom(); return .handled
             default: break
             }
+            if isBackspace(press) { closeZoom(); return .handled }
             switch press.characters {
             case "p", "h", "k": model.moveImage(by: -1)
             case "n", "l", "j": model.moveImage(by: 1)
@@ -363,9 +383,9 @@ struct ContentView: View {
         case .downArrow: model.moveSelection(by: columnCount, extend: extend); return .handled
         case .return, .space: model.zoom(); return .handled
         case .escape: model.clearSelection(); return .handled
-        case .delete: model.goUp(); return .handled // 上のフォルダへ（⌘↑ と同じ）
         default: break
         }
+        if isBackspace(press) { model.goUp(); return .handled } // 上のフォルダへ（⌘↑ と同じ）
         switch press.characters {
         case "h": model.moveSelection(by: -1)
         case "l": model.moveSelection(by: 1)
@@ -379,6 +399,11 @@ struct ContentView: View {
         return .handled
     }
 
+    /// delete キー（⌫）。Mac のキーボードからは U+007F で来るので、SwiftUI の .delete（U+0008）と両方を見る
+    private func isBackspace(_ press: KeyPress) -> Bool {
+        press.key == .delete || press.characters == "\u{7F}" || press.characters == "\u{8}"
+    }
+
     // MARK: - コピーの知らせ
 
     @ViewBuilder private var toast: some View {
@@ -390,6 +415,50 @@ struct ContentView: View {
                 .background(.regularMaterial, in: Capsule())
                 .padding(.bottom, 20)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+}
+
+/// フォルダのタイルだけ、ドラッグした画像を受け取る（重ねている間は枠を出す）
+private struct FolderDropTarget: ViewModifier {
+    @Environment(FolderModel.self) private var model
+    let item: ImageItem
+    @Binding var dropTarget: ImageItem.ID?
+
+    func body(content: Content) -> some View {
+        if item.isFolder {
+            content
+                .overlay {
+                    if dropTarget == item.id {
+                        RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: 3)
+                    }
+                }
+                .dropDestination(for: URL.self) { urls, _ in
+                    model.move(urls, into: item.url)
+                } isTargeted: { targeted in
+                    if targeted { dropTarget = item.id } else if dropTarget == item.id { dropTarget = nil }
+                }
+        } else {
+            content
+        }
+    }
+}
+
+/// お気に入りのメニューの中身（ツールバーの ☆ とメニューバーの「お気に入り」で同じもの）
+struct FavoritesMenuItems: View {
+    @Environment(FolderModel.self) private var model
+
+    var body: some View {
+        Button(model.isFavorite ? "このフォルダをお気に入りから外す" : "このフォルダをお気に入りに追加") {
+            model.toggleFavorite()
+        }
+        .keyboardShortcut("d")
+        .disabled(model.folder == nil)
+        if !model.favorites.isEmpty {
+            Divider()
+            ForEach(model.favorites.indices, id: \.self) { index in
+                Button(model.favoriteTitle(at: index)) { model.openFavorite(at: index) }
+            }
         }
     }
 }

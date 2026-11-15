@@ -25,6 +25,24 @@ struct HayamiApp: App {
                     .keyboardShortcut("o")
                 Button("スクリーンショットのフォルダを開く") { model.open(FolderModel.screenshotFolder()) }
                     .keyboardShortcut("o", modifiers: [.command, .shift])
+                Button("新規フォルダ") { model.newFolder() }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                    .disabled(model.folder == nil)
+                // Windows のエクスプローラーと同じ F2（Return は拡大のまま）
+                Button("名前を変更…") { model.rename() }
+                    .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), modifiers: [])
+                    .disabled(model.selectedItem == nil)
+                Divider()
+                // Finder と同じ ⌘⌫（delete だけは「上のフォルダへ」）
+                Button("ゴミ箱に入れる") { model.moveToTrash() }
+                    .keyboardShortcut(.delete, modifiers: .command)
+                    .disabled(!model.canTrash)
+            }
+            // 「取り消す」は、ゴミ箱に入れた・フォルダへ移したのを戻すだけ
+            CommandGroup(replacing: .undoRedo) {
+                Button(model.undoTitle) { model.undo() }
+                    .keyboardShortcut("z")
+                    .disabled(!model.canUndo)
             }
             // 「編集」のコピーを、Hayami の 3 つのコピーに置き換える（キーは Finder に合わせる）
             CommandGroup(replacing: .pasteboard) {
@@ -81,6 +99,11 @@ struct HayamiApp: App {
                 Button("上のフォルダへ") { model.goUp() }
                     .keyboardShortcut(.upArrow, modifiers: .command)
                     .disabled(!model.canGoUp)
+            }
+            // ブラウザのブックマークと同じく ⌘D で足す。1〜9 のキーで開く
+            CommandMenu("お気に入り") {
+                FavoritesMenuItems()
+                    .environment(model)
             }
         }
     }
