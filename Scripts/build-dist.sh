@@ -40,6 +40,10 @@ APP=$DERIVED/Build/Products/Release/Hayami.app
 "$LSREGISTER" -u "$APP" 2>/dev/null || true
 
 ditto "$APP" "$DIST/Hayami.app"
+# .app の日付を今にする。DerivedData の .app は初めて作った日（11-10）のままで、日付が変わらないと
+# Mac が「前と同じアプリ」と思って古い控えのアイコン（白い仮のアイコン）を出し続ける（11-27 に起きた）。
+# フォルダの日付は署名に入らないので、署名はそのまま有効
+touch "$DIST/Hayami.app"
 
 # 確かめる：署名に名前が無いこと・個人の情報が入っていないこと
 echo "--- 署名"

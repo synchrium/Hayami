@@ -312,6 +312,9 @@ struct ContentView: View {
     // MARK: - キー
 
     /// TUI 版 tilev と同じキー。⌘ などが付いたキーはメニューに任せる
+    /// キーボードの上の段の数字キー（keyCode → 数字。JIS・US とも同じ位置）
+    private static let digitKeyCodes: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
+
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
         guard press.modifiers.isDisjoint(with: [.command, .option, .control]) else { return .ignored }
 
@@ -341,9 +344,12 @@ struct ContentView: View {
         }
         if press.characters == "G" { model.selectEdge(last: true); return .handled }
 
-        // ⇧＋1〜9：選んでいる画像を、その番号のお気に入りのフォルダへ移す（キーボードの並びで ⇧1 が「!」などになるので、キーそのもので見る）
-        if press.modifiers == .shift, let c = press.key.character.wholeNumberValue, (1...9).contains(c) {
-            model.moveToFavorite(at: c - 1)
+        // ⇧＋1〜9：選んでいる画像を、その番号のお気に入りのフォルダへ移す。
+        // ⇧ を押すと届く文字が「!」などに変わり、JIS と US で違う（⇧6 は JIS「&」・US「^」）ので、
+        // 文字ではなくキーボード上のキーの位置（keyCode）で見る（press.key も「!」になっていて v0.4 で動かなかった）
+        if press.modifiers.contains(.shift), let event = NSApp.currentEvent, event.type == .keyDown,
+           let n = Self.digitKeyCodes[event.keyCode] {
+            model.moveToFavorite(at: n - 1)
             return .handled
         }
 
