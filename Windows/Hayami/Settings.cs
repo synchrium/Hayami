@@ -22,6 +22,11 @@ public sealed class Settings
     public string Theme { get; set; } = "System";
     /// <summary>お気に入りのフォルダ（null ならまだ決めていない＝スクショのフォルダだけ）</summary>
     public List<string>? Favorites { get; set; }
+    /// <summary>新しい版を確かめる（1 日 1 回、GitHub の Release を見るだけ）</summary>
+    public bool CheckUpdates { get; set; } = true;
+    public DateTime? UpdateCheckedAt { get; set; }
+    /// <summary>「この版は知らせない」を押した版</summary>
+    public string? SkippedVersion { get; set; }
 
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Hayami", "settings.json");

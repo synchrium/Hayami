@@ -475,6 +475,41 @@ final class FolderModel {
     // MARK: - コピー
 
     /// コピーしたあとに少しだけ出す知らせ
+    // MARK: - 新しい版のお知らせ（Soroe と同じ部品 UpdateCheck）
+
+    /// 出ている新しい版（窓の上の帯に出す）
+    var update: UpdateInfo?
+
+    /// 新しい版を確かめる（1 日 1 回）。メニューの「Hayami」でオン・オフ
+    var checkUpdates: Bool = UserDefaults.standard.object(forKey: "checkUpdates") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(checkUpdates, forKey: "checkUpdates") }
+    }
+
+    /// 設定がオンで、前に確かめてから 1 日たっていれば GitHub に聞く。
+    /// force は「今すぐ確かめる」（1 日たっていなくても・知らせないにした版でも聞き、結果を知らせる）
+    func checkForUpdate(force: Bool = false) async {
+        let d = UserDefaults.standard
+        if let test = ProcessInfo.processInfo.environment["HAYAMI_UPDATE_TEST"], !test.isEmpty {   // 見た目を確かめるとき
+            update = UpdateInfo(version: test, url: URL(string: "https://github.com/synchrium/Hayami/releases")!)
+            return
+        }
+        guard force || (checkUpdates && UpdateCheck.isDue(lastChecked: d.object(forKey: "updateCheckedAt") as? Date)) else { return }
+        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let found = await UpdateCheck.fetch(owner: "synchrium", repo: "Hayami", appName: "Hayami", current: current)
+        d.set(Date(), forKey: "updateCheckedAt")
+        if let found, force || found.version != d.string(forKey: "skippedVersion") {
+            update = found
+        } else if force {
+            showToast(String(localized: "いまの版がいちばん新しい版です（または GitHub につながりませんでした）"))
+        }
+    }
+
+    /// 「この版は知らせない」
+    func skipUpdate() {
+        if let v = update?.version { UserDefaults.standard.set(v, forKey: "skippedVersion") }
+        update = nil
+    }
+
     private(set) var toast: String?
     private var toastTask: Task<Void, Never>?
 

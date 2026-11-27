@@ -20,6 +20,11 @@ struct HayamiApp: App {
         }
         .defaultSize(width: 1000, height: 700)
         .commands {
+            // 「Hayami」メニュー（「Hayami について」の下）
+            CommandGroup(after: .appInfo) {
+                Button("新しい版を確かめる…") { Task { await model.checkForUpdate(force: true) } }
+                Toggle("新しい版を自動で確かめる（1 日 1 回）", isOn: Bindable(model).checkUpdates)
+            }
             CommandGroup(replacing: .newItem) {
                 Button("フォルダを開く…") { model.chooseFolder() }
                     .keyboardShortcut("o")

@@ -56,6 +56,13 @@ struct ContentView: View {
                                         : (model.folder.map { FileManager.default.displayName(atPath: $0.path) } ?? "Hayami"))
         // 窓の下に、Finder と同じくパスバー（パンくずリスト）とステータスバー
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBars }
+        // 新しい版のお知らせ（窓の上。見る・この版は知らせない・閉じる。Soroe と同じ）
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let u = model.update {
+                UpdateBanner(info: u, onSkip: model.skipUpdate, onClose: { model.update = nil })
+            }
+        }
+        .task { await model.checkForUpdate() }
         .toolbar { toolbar }
         .inspector(isPresented: $model.showInfo) {
             InfoView(item: model.selectedItem)
@@ -466,4 +473,28 @@ struct FavoritesMenuItems: View {
 #Preview {
     ContentView()
         .environment(FolderModel())
+}
+
+/// 新しい版のお知らせ（窓の上の帯。Soroe の UpdateBanner と同じ形）
+struct UpdateBanner: View {
+    let info: UpdateInfo
+    var onSkip: () -> Void
+    var onClose: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "sparkles").foregroundStyle(.tint)
+            Text("新しい版 Hayami \(info.version) が出ています").bold()
+            Spacer()
+            Button("見る") { NSWorkspace.shared.open(info.url) }
+                .buttonStyle(.borderedProminent)
+            Button("この版は知らせない", action: onSkip)
+            Button { onClose() } label: { Image(systemName: "xmark") }
+                .buttonStyle(.borderless)
+                .help("閉じる（次に起動したときにまた知らせます）")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+    }
 }

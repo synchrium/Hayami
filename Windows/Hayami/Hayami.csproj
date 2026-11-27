@@ -9,7 +9,7 @@
     <!-- Mac でもビルドだけはできるように（動かすのは Windows） -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>Hayami</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Product>Hayami</Product>
     <Company>synchrium</Company>
     <Copyright>Copyright (c) 2026 synchrium</Copyright>

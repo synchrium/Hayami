@@ -77,6 +77,20 @@
             </DockPanel>
         </Border>
 
+        <!-- 新しい版のお知らせ（窓のいちばん上。見る・この版は知らせない・閉じる。Soroe と同じ） -->
+        <Border x:Name="UpdateBar" DockPanel.Dock="Top" Visibility="Collapsed" Padding="16,6,10,6"
+                Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="✕" Click="UpdateClose_Click" Focusable="False" Padding="10,4" Margin="6,0,0,0"
+                        ToolTip="{local:T '閉じる（次に起動したときにまた知らせます）'}" />
+                <Button DockPanel.Dock="Right" Content="{local:T 'この版は知らせない'}" Click="UpdateSkip_Click" Focusable="False" Padding="12,4" Margin="6,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="{local:T '見る'}" Click="UpdateOpen_Click" Focusable="False" Padding="12,4" Margin="6,0,0,0"
+                        Style="{DynamicResource AccentButtonStyle}" />
+                <TextBlock x:Name="UpdateText" VerticalAlignment="Center" FontWeight="SemiBold" />
+            </DockPanel>
+        </Border>
+
         <!-- 上の 1 行：左に ↑ とパンくずリスト（エクスプローラーと同じ）、右にアイコンだけのボタン（Mac 版と同じ順） -->
         <DockPanel DockPanel.Dock="Top" Margin="10,8,10,6">
             <DockPanel.Resources>

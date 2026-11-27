@@ -47,11 +47,12 @@ public partial class MainWindow : Window
                 RowsView.Focus();
             }
         };
-        Loaded += (_, _) =>
+        Loaded += async (_, _) =>
         {
             UpdateLayoutInfo();
             model.Start();
             RowsView.Focus();
+            if (await model.CheckForUpdate() is { } found) ShowUpdate(found);
         };
     }
 
@@ -707,7 +708,36 @@ public partial class MainWindow : Window
     private void Breadcrumbs_SizeChanged(object sender, SizeChangedEventArgs e) => BreadcrumbScroll.ScrollToRightEnd();
     private void Info_Click(object sender, RoutedEventArgs e) => model.ShowInfo = !model.ShowInfo;
 
-    /// <summary>外観のボタン：3 つから選ぶメニューを出す（いま選んでいるものに印）</summary>
+    // MARK: - 新しい版のお知らせ
+
+    private UpdateInfo? update;
+
+    private void ShowUpdate(UpdateInfo info)
+    {
+        update = info;
+        UpdateText.Text = "✨ " + L.F("新しい版 Hayami {0} が出ています", info.Version);
+        UpdateBar.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (update != null) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(update.Url) { UseShellExecute = true });
+    }
+
+    private void UpdateSkip_Click(object sender, RoutedEventArgs e)
+    {
+        if (update != null) model.SkipVersion(update.Version);
+        UpdateBar.Visibility = Visibility.Collapsed;
+        RowsView.Focus();
+    }
+
+    private void UpdateClose_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateBar.Visibility = Visibility.Collapsed;
+        RowsView.Focus();
+    }
+
+    /// <summary>外観のボタン：3 つから選ぶメニューを出す（いま選んでいるものに印）。下に新しい版の確かめ方も</summary>
     private void Theme_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu
@@ -721,6 +751,17 @@ public partial class MainWindow : Window
             item.Click += (_, _) => model.Theme = theme;
             menu.Items.Add(item);
         }
+        menu.Items.Add(new Separator());
+        var auto = new MenuItem { Header = L.T("新しい版を確かめる（1 日 1 回）"), IsCheckable = true, IsChecked = model.CheckUpdates };
+        auto.Click += (_, _) => model.CheckUpdates = auto.IsChecked;
+        menu.Items.Add(auto);
+        var now = new MenuItem { Header = L.T("今すぐ新しい版を確かめる") };
+        now.Click += async (_, _) =>
+        {
+            if (await model.CheckForUpdate(force: true) is { } found) ShowUpdate(found);
+            else MessageBox.Show(this, L.T("いまの版がいちばん新しい版です（または GitHub につながりませんでした）"), "Hayami");
+        };
+        menu.Items.Add(now);
         menu.Closed += (_, _) => RowsView.Focus();
         menu.IsOpen = true;
     }

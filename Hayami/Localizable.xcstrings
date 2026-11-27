@@ -1107,6 +1107,76 @@
           }
         }
       }
+    },
+    "新しい版を確かめる…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for Updates…"
+          }
+        }
+      }
+    },
+    "新しい版を自動で確かめる（1 日 1 回）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for Updates Automatically (once a day)"
+          }
+        }
+      }
+    },
+    "新しい版 Hayami %@ が出ています": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hayami %@ is available"
+          }
+        }
+      }
+    },
+    "見る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
+          }
+        }
+      }
+    },
+    "この版は知らせない": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip This Version"
+          }
+        }
+      }
+    },
+    "閉じる（次に起動したときにまた知らせます）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close (you'll be reminded next time Hayami starts)"
+          }
+        }
+      }
+    },
+    "いまの版がいちばん新しい版です（または GitHub につながりませんでした）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're up to date (or GitHub couldn't be reached)."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

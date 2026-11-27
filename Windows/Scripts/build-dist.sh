@@ -19,8 +19,9 @@ VERSION=$(sed -nE 's|.*<Version>([^<]+)</Version>.*|\1|p' Hayami/Hayami.csproj)
 # 0.1.0 → 0.1（Mac 版の zip の名前に合わせる）
 SHORT=${VERSION%.0}
 
-rm -rf "$DIST"
+# 前に作った zip と作業用のフォルダだけを消す。dist に置いたほかのもの（スクショなど）は消さない
 mkdir -p "$DIST"
+rm -rf "$DIST"/Hayami-*.zip(N) "$DIST"/build-*(N) "$DIST"/check-*(N) "$DIST"/Hayami-*-windows-*(N/)
 
 for RID in x64 arm64; do
     OUT=$DIST/build-$RID

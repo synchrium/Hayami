@@ -60,8 +60,10 @@ On both, the single keys `y` (image), `Y` (file), and `c` (path) work too.
 - **Keyboard first** — arrow keys or `h` `j` `k` `l`, and single keys for everything (see [Keys](#keys))
 - **Fast** — thumbnails come from Quick Look on the Mac (the same as the Finder) and from the same system as File Explorer on Windows, and only the visible ones are loaded
 - **English and Japanese**
-- **Works offline** — Hayami does not connect to the internet and does not collect any data
-  (**Open in Maps** opens Apple Maps on the Mac or Google Maps on Windows, only when you click it)
+- **No data collection** — Hayami never sends your images or folder information anywhere. It only goes online for these two things:
+  - **Update notices** (since v0.3): once a day, Hayami checks GitHub for a new version and shows a bar at the top of the window if there is one.
+    It sends only the app name. You can turn this off (the Hayami menu on the Mac, the appearance button's menu on Windows)
+  - **Open in Maps**: only when you click it, opens Apple Maps on the Mac or Google Maps on Windows
 
 ## Requirements
 
@@ -140,6 +142,7 @@ After this, Hayami opens normally.
 
 ### Updating to a new version
 
+When a new version is out, Hayami shows a notice at the top of the window (since v0.3). Click **View** to open the release page and download it.
 Quit Hayami, and replace the old `Hayami.app` / `Hayami.exe` with the new one.
 Your settings (last folder, sort order, tile size, appearance) are kept.
 **macOS treats each new version as a new app, so you need to do the steps in

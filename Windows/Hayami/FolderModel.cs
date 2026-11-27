@@ -503,6 +503,43 @@ public sealed class FolderModel : ObservableObject
     // MARK: - 外観（ライト / ダーク）
 
     /// <summary>外観：System（Windows に合わせる）・Light・Dark。次の起動でも覚えておく</summary>
+    // MARK: - 新しい版のお知らせ（Soroe と同じ部品 UpdateCheck）
+
+    public bool CheckUpdates
+    {
+        get => settings.CheckUpdates;
+        set
+        {
+            if (settings.CheckUpdates == value) return;
+            settings.CheckUpdates = value;
+            settings.Save();
+            Notify();
+        }
+    }
+
+    /// <summary>
+    /// 設定がオンで、前に確かめてから 1 日たっていれば GitHub に聞く。新しい版があって「知らせない」にしていなければ返す。
+    /// force は「今すぐ確かめる」（1 日たっていなくても・知らせないにした版でも聞く）
+    /// </summary>
+    public async Task<UpdateInfo?> CheckForUpdate(bool force = false)
+    {
+        if (Environment.GetEnvironmentVariable("HAYAMI_UPDATE_TEST") is { Length: > 0 } test)   // 見た目を確かめるとき
+            return new UpdateInfo(test, "https://github.com/synchrium/Hayami/releases");
+        if (!force && (!settings.CheckUpdates || !UpdateCheck.IsDue(settings.UpdateCheckedAt, DateTime.Now))) return null;
+        var v = typeof(FolderModel).Assembly.GetName().Version;
+        var current = v == null ? "0" : $"{v.Major}.{v.Minor}.{Math.Max(v.Build, 0)}";
+        var found = await UpdateCheck.FetchAsync("synchrium", "Hayami", "Hayami", current);
+        settings.UpdateCheckedAt = DateTime.Now;
+        settings.Save();
+        return found != null && (force || found.Version != settings.SkippedVersion) ? found : null;
+    }
+
+    public void SkipVersion(string version)
+    {
+        settings.SkippedVersion = version;
+        settings.Save();
+    }
+
     public string Theme
     {
         get => settings.Theme;
