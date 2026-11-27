@@ -51,6 +51,7 @@ On both, the single keys `y` (image), `Y` (file), and `c` (path) work too.
 - **Move to Trash** — clean up screenshots you no longer need right where you are (⌘⌫ on the Mac, Delete on Windows; one or many at once). Made a mistake? ⌘Z / Ctrl+Z puts them back. Folders are never moved to the Trash
 - **Tidy up as you look** — create a new folder (⇧⌘N / Ctrl+Shift+N), drag images onto a folder tile to move them in, and rename with F2. All of them can be undone with ⌘Z / Ctrl+Z
 - **Favorite folders** — add folders you use often with ⌘D / Ctrl+D, and open them with **keys 1–9**
+- **Sort as you look** — press **⇧1–9** / **Shift+1–9** to move the selected images into that favorite folder (since v0.4)
 - **Folders inside folders** — subfolders appear as tiles at the top. Open them and go back up; the current location is shown at the bottom (Mac) or the top (Windows) of the window
 - **Zoom** — see one image large; step through the folder, zoom in and out, view at actual size, or **rotate it for viewing** (the file is not changed)
 - **Info** — file size, dimensions, dates, camera details (EXIF), location (GPS) with **Open in Maps**, and text embedded in PNGs
@@ -166,6 +167,8 @@ Hayami opens the folder you used last time. The first time, it opens your screen
 - **Rename**: select a tile and press F2 (fn+F2 on some Mac keyboards), or right-click. The name is selected up to the extension
 - **Favorite folders**: in the folder you have open, press ⌘D / Ctrl+D (or use the ☆ button in the toolbar). Open them from the ☆ menu or with **keys 1–9**.
   Your screenshots folder is number 1 at first. To remove a folder, do the same thing again in that folder
+- **Sort as you look**: select images and press **⇧1–9** (**Shift+1–9** on Windows) to move them into that favorite folder.
+  You can move several at once, or use **Move Selected Images To** in the ☆ menu. Undo with ⌘Z / Ctrl+Z
 
 > [!TIP]
 > **Want new screenshots to show up right away? (Mac)**
@@ -193,6 +196,7 @@ Keys without ⌘ / Ctrl are the same on the Mac and on Windows.
 | `+` / `-` | | Zoom in / out |
 | `0` / `f` | | Actual size / fit to window |
 | `1`–`9` | Open a favorite folder | Same |
+| ⇧`1`–`9` | Move the selected images into a favorite folder | Shift+`1`–`9` |
 
 Keys with ⌘ / Ctrl:
 

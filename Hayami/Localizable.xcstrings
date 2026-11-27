@@ -1177,6 +1177,36 @@
           }
         }
       }
+    },
+    "お気に入りの %lld 番はまだありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There's no favorite folder %lld yet"
+          }
+        }
+      }
+    },
+    "いま開いているフォルダです": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That's the folder you have open"
+          }
+        }
+      }
+    },
+    "選んでいる画像を移す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Selected Images To"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

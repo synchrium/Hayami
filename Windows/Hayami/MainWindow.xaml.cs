@@ -610,6 +610,8 @@ public partial class MainWindow : Window
             case Key.F2: Rename(); e.Handled = true; return; // 名前の変更（エクスプローラーと同じ）
             // お気に入りのフォルダへ（1〜9 番目）
             case >= Key.D1 and <= Key.D9 when !shift: model.OpenFavorite(key - Key.D1); e.Handled = true; return;
+            // Shift＋1〜9：選んでいる画像を、その番号のお気に入りのフォルダへ移す（見ながら振り分ける）
+            case >= Key.D1 and <= Key.D9: model.MoveToFavorite(key - Key.D1); e.Handled = true; return;
             case >= Key.NumPad1 and <= Key.NumPad9: model.OpenFavorite(key - Key.NumPad1); e.Handled = true; return;
         }
 
@@ -795,6 +797,25 @@ public partial class MainWindow : Window
             };
             item.Click += (_, _) => model.OpenFavorite(index);
             menu.Items.Add(item);
+        }
+        if (model.Favorites.Count > 0)
+        {
+            // 見ながら振り分ける（Shift＋1〜9）
+            menu.Items.Add(new Separator());
+            var move = new MenuItem { Header = L.T("選んでいる画像を移す"), IsEnabled = model.Targets().Count > 0 };
+            for (var i = 0; i < model.Favorites.Count; i++)
+            {
+                var index = i;
+                var sub = new MenuItem
+                {
+                    Header = KnownFolders.DisplayName(model.Favorites[i]),
+                    InputGestureText = i < 9 ? $"Shift+{i + 1}" : "",
+                    ToolTip = model.Favorites[i],
+                };
+                sub.Click += (_, _) => model.MoveToFavorite(index);
+                move.Items.Add(sub);
+            }
+            menu.Items.Add(move);
         }
         menu.Closed += (_, _) => RowsView.Focus();
         menu.IsOpen = true;

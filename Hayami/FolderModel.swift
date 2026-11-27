@@ -332,7 +332,33 @@ final class FolderModel {
         open(url)
     }
 
+    /// ⇧＋1〜9：選んでいる画像を、その番号のお気に入りのフォルダへ移す（⌘Z で戻せる。見ながら振り分ける）
+    func moveToFavorite(at index: Int) {
+        guard favorites.indices.contains(index) else {
+            showToast(String(localized: "お気に入りの \(index + 1) 番はまだありません"))
+            return
+        }
+        let destination = favorites[index]
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: destination.path, isDirectory: &isDir), isDir.boolValue else {
+            showToast(String(localized: "フォルダが見つかりません"))
+            return
+        }
+        if let folder, Self.samePath(folder, destination) {
+            showToast(String(localized: "いま開いているフォルダです"))
+            return
+        }
+        let urls = targets().map(\.url)
+        guard !urls.isEmpty else { return }
+        _ = move(urls, into: destination)
+    }
+
     /// メニューに出す名前（1〜9 の番号つき）
+    /// フォルダの名前だけ（番号なし）
+    func favoriteName(at index: Int) -> String {
+        FileManager.default.displayName(atPath: favorites[index].path)
+    }
+
     func favoriteTitle(at index: Int) -> String {
         let name = FileManager.default.displayName(atPath: favorites[index].path)
         return index < 9 ? "\(index + 1)　\(name)" : name

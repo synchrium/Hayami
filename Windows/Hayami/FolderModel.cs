@@ -729,7 +729,7 @@ public sealed class FolderModel : ObservableObject
     }
 
     /// <summary>コピーなどの対象：選んでいる全部（一覧の順）。なければいま見ている 1 枚</summary>
-    private List<ImageItem> Targets()
+    public List<ImageItem> Targets()
     {
         var all = tiles.Where(marked.Contains).Select(t => t.Item).ToList();
         if (all.Count > 0) return all;
@@ -812,6 +812,30 @@ public sealed class FolderModel : ObservableObject
         }
         if (Folder != null && SamePath(Folder, path)) return;
         Open(path);
+    }
+
+    /// <summary>Shift＋1〜9：選んでいる画像を、その番号のお気に入りのフォルダへ移す（Ctrl+Z で戻せる。見ながら振り分ける。Mac 版と同じ）</summary>
+    public void MoveToFavorite(int index)
+    {
+        if (index < 0 || index >= Favorites.Count)
+        {
+            ShowToast(L.F("お気に入りの {0} 番はまだありません", index + 1));
+            return;
+        }
+        var path = Favorites[index];
+        if (!Directory.Exists(path))
+        {
+            ShowToast(L.T("フォルダが見つかりません"));
+            return;
+        }
+        if (Folder != null && SamePath(Folder, path))
+        {
+            ShowToast(L.T("いま開いているフォルダです"));
+            return;
+        }
+        var paths = Targets().Select(t => t.Path).ToList();
+        if (paths.Count == 0) return;
+        MoveInto(paths, path);
     }
 
     // MARK: - ごみ箱

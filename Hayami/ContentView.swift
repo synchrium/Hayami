@@ -341,6 +341,12 @@ struct ContentView: View {
         }
         if press.characters == "G" { model.selectEdge(last: true); return .handled }
 
+        // ⇧＋1〜9：選んでいる画像を、その番号のお気に入りのフォルダへ移す（キーボードの並びで ⇧1 が「!」などになるので、キーそのもので見る）
+        if press.modifiers == .shift, let c = press.key.character.wholeNumberValue, (1...9).contains(c) {
+            model.moveToFavorite(at: c - 1)
+            return .handled
+        }
+
         // どちらの画面でも使うキー
         switch press.characters {
         case "y": model.copyImage(); return .handled
@@ -466,6 +472,16 @@ struct FavoritesMenuItems: View {
             ForEach(model.favorites.indices, id: \.self) { index in
                 Button(model.favoriteTitle(at: index)) { model.openFavorite(at: index) }
             }
+            Divider()
+            // 見ながら振り分ける（⇧＋1〜9。キーはメニューに付けず、一覧で受け取る）
+            Menu("選んでいる画像を移す") {
+                ForEach(model.favorites.indices, id: \.self) { index in
+                    Button(index < 9 ? "\(model.favoriteName(at: index))（⇧\(index + 1)）" : model.favoriteName(at: index)) {
+                        model.moveToFavorite(at: index)
+                    }
+                }
+            }
+            .disabled(model.targets().isEmpty)
         }
     }
 }
