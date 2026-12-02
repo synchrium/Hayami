@@ -1207,6 +1207,276 @@
           }
         }
       }
+    },
+    "拡大する": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom In"
+          }
+        }
+      }
+    },
+    "縮小する": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom Out"
+          }
+        }
+      }
+    },
+    "実際のサイズ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actual Size"
+          }
+        }
+      }
+    },
+    "窓に合わせる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom to Fit"
+          }
+        }
+      }
+    },
+    "切り取り": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cut"
+          }
+        }
+      }
+    },
+    "貼り付け": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste"
+          }
+        }
+      }
+    },
+    "影を付けてコピー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy with Shadow"
+          }
+        }
+      }
+    },
+    "影を付けて保存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save with Shadow"
+          }
+        }
+      }
+    },
+    "影を付けてコピーしました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied with shadow"
+          }
+        }
+      }
+    },
+    "もう影が付いているので、そのままコピーしました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already has a shadow, copied as is"
+          }
+        }
+      }
+    },
+    "影を付けられませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t add a shadow"
+          }
+        }
+      }
+    },
+    "影を付けて保存しました：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved with shadow: %@"
+          }
+        }
+      }
+    },
+    "影を付けて %lld 枚保存しました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved %lld images with shadow"
+          }
+        }
+      }
+    },
+    "（%lld 枚は失敗）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (%lld failed)"
+          }
+        }
+      }
+    },
+    "もう影が付いているので、保存しませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already has a shadow, not saved"
+          }
+        }
+      }
+    },
+    "%lld × %lld　Return：コピー　⇧Return：影を付けてコピー　⌘S：保存　⇧⌘S：影を付けて保存　esc：やめる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld × %lld   Return: Copy   ⇧Return: Copy with Shadow   ⌘S: Save   ⇧⌘S: Save with Shadow   esc: Cancel"
+          }
+        }
+      }
+    },
+    "切り取ってコピー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Crop"
+          }
+        }
+      }
+    },
+    "切り取って影を付けてコピー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Crop with Shadow"
+          }
+        }
+      }
+    },
+    "切り取って保存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Crop"
+          }
+        }
+      }
+    },
+    "切り取って影を付けて保存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Crop with Shadow"
+          }
+        }
+      }
+    },
+    "トリミングをやめる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel Crop"
+          }
+        }
+      }
+    },
+    "トリミング": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crop"
+          }
+        }
+      }
+    },
+    "コピーできませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t copy"
+          }
+        }
+      }
+    },
+    "切り取ってコピーしました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied the crop"
+          }
+        }
+      }
+    },
+    "切り取って影を付けてコピーしました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied the crop with shadow"
+          }
+        }
+      }
+    },
+    "保存できませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save"
+          }
+        }
+      }
+    },
+    "切り取って保存しました：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved the crop: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

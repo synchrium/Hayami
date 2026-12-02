@@ -21,6 +21,10 @@
                         <MenuItem Header="{local:T '画像をコピー'}" InputGestureText="Ctrl+C" Click="CopyImage_Click" />
                         <MenuItem Header="{local:T 'ファイルをコピー'}" InputGestureText="Ctrl+Alt+C" Click="CopyFile_Click" />
                         <MenuItem Header="{local:T 'パスをコピー'}" InputGestureText="Ctrl+Shift+C" Click="CopyPath_Click" />
+                        <!-- Mac で窓を撮ったときのような影。フォルダのタイルでは隠す（Tile_ContextMenuOpening） -->
+                        <Separator Tag="image" />
+                        <MenuItem Tag="image" Header="{local:T '影を付けてコピー'}" InputGestureText="Ctrl+Shift+Alt+C" Click="CopyShadow_Click" />
+                        <MenuItem Tag="image" Header="{local:T '影を付けて保存'}" Click="SaveShadow_Click" />
                         <Separator />
                         <MenuItem Header="{local:T '既定のアプリで開く'}" InputGestureText="O" Click="OpenDefault_Click" />
                         <MenuItem Header="{local:T 'エクスプローラーで表示'}" Click="Reveal_Click" />
@@ -303,7 +307,22 @@
 
             <!-- 1 枚を大きく見る（TUI 版の Enter） -->
             <Grid x:Name="ZoomPanel" Visibility="{Binding IsZoomed, Converter={StaticResource BoolToVisibility}}"
-                  Background="Transparent">
+                  Background="Transparent" ContextMenuOpening="ZoomPanel_ContextMenuOpening">
+                <!-- 拡大表示の右クリック。トリミング中は、切り取ったものをどうするかを選ぶ -->
+                <Grid.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Tag="view" Header="{local:T 'トリミング'}" InputGestureText="T" Click="StartCrop_Click" />
+                        <Separator Tag="view" />
+                        <MenuItem Tag="view" Header="{local:T '画像をコピー'}" InputGestureText="Ctrl+C" Click="CopyImage_Click" />
+                        <MenuItem Tag="view" Header="{local:T '影を付けてコピー'}" InputGestureText="Ctrl+Shift+Alt+C" Click="CopyShadow_Click" />
+                        <MenuItem Tag="crop" Header="{local:T '切り取ってコピー'}" InputGestureText="Enter" Click="CropCopy_Click" />
+                        <MenuItem Tag="crop" Header="{local:T '切り取って影を付けてコピー'}" InputGestureText="Shift+Enter" Click="CropCopyShadow_Click" />
+                        <MenuItem Tag="crop" Header="{local:T '切り取って保存'}" InputGestureText="Ctrl+S" Click="CropSave_Click" />
+                        <MenuItem Tag="crop" Header="{local:T '切り取って影を付けて保存'}" InputGestureText="Ctrl+Shift+S" Click="CropSaveShadow_Click" />
+                        <Separator Tag="crop" />
+                        <MenuItem Tag="crop" Header="{local:T 'トリミングをやめる'}" InputGestureText="Esc" Click="CancelCrop_Click" />
+                    </ContextMenu>
+                </Grid.ContextMenu>
                 <ScrollViewer x:Name="ZoomScroll" Focusable="False"
                               HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"
                               SizeChanged="ZoomScroll_SizeChanged"
@@ -315,10 +334,21 @@
                         <!-- 窓が前にあるときだけアクセントカラーの細い縁（キーが Hayami に届く目印） -->
                         <Border HorizontalAlignment="Center" VerticalAlignment="Center" BorderThickness="2"
                                 BorderBrush="{DynamicResource ZoomFrameBrush}">
-                            <Image x:Name="ZoomImage" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                            <Grid>
+                                <Image x:Name="ZoomImage" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <!-- トリミングの枠（T・右クリックの「トリミング」で出す） -->
+                                <local:CropOverlay x:Name="Crop" Visibility="Collapsed" />
+                            </Grid>
                         </Border>
                     </Grid>
                 </ScrollViewer>
+                <!-- トリミング中の案内（切り取る大きさとキー） -->
+                <Border x:Name="CropHint" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"
+                        Margin="0,12,0,0" Padding="14,6" CornerRadius="14" IsHitTestVisible="False"
+                        Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                    <TextBlock x:Name="CropHintText" FontWeight="Medium" />
+                </Border>
                 <TextBlock x:Name="ZoomMessage" Text="{local:T '画像を開けません'}" FontSize="16" Visibility="Collapsed"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Grid>

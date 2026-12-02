@@ -38,6 +38,27 @@ public static class ClipboardCopy
         }
     }
 
+    /// <summary>手元で作った画像（トリミングしたものなど）。CopyImage と同じく PNG とビットマップの両方を入れる</summary>
+    public static bool CopyBitmap(BitmapSource image)
+    {
+        try
+        {
+            var data = new DataObject();
+            data.SetImage(image);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            var stream = new MemoryStream();
+            encoder.Save(stream);
+            stream.Position = 0;
+            data.SetData("PNG", stream);
+            return Set(data);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>ファイル。エクスプローラーに貼ると複製、メール・チャットでは添付になる（エクスプローラーの Ctrl+C と同じ）</summary>
     public static bool CopyFiles(IEnumerable<string> paths)
     {
@@ -59,7 +80,7 @@ public static class ClipboardCopy
     }
 
     /// <summary>ほかのアプリがクリップボードを使っている最中だと失敗するので、何回かやり直す</summary>
-    private static bool Set(DataObject data)
+    internal static bool Set(DataObject data)
     {
         for (var attempt = 0; attempt < 5; attempt++)
         {

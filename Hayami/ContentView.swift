@@ -14,7 +14,6 @@ struct ContentView: View {
     @FocusState private var focused: Bool
     /// 拡大の倍率と回転（メニューの ⌘R ⌘L からも回せるよう、モデルが持つ）
     private var zoom: ZoomState { model.zoomState }
-    @State private var fitScale: CGFloat = 1
     @State private var gridWidth: CGFloat = 800
     /// gg の 1 回目の g を押した時刻
     @State private var lastG: Date?
@@ -31,7 +30,7 @@ struct ContentView: View {
         ZStack {
             content
             if model.isZoomed, let item = model.selectedItem {
-                ZoomView(item: item, zoom: zoom) { fitScale = $0 }
+                ZoomView(item: item, zoom: zoom, model: model)
                     .onTapGesture(count: 2) { closeZoom() }
                     .transition(.opacity)
             }
@@ -150,7 +149,7 @@ struct ContentView: View {
         var parts: [String] = []
         if let summary = model.selectedSummary, !summary.isEmpty { parts.append(summary) }
         if model.isZoomed {
-            parts.append("\(Int(((zoom.scale ?? fitScale) * 100).rounded()))%")
+            parts.append("\(Int((zoom.current * 100).rounded()))%")
             if zoom.rotation != 0 { parts.append("\(zoom.rotation * 90)°") }
         }
         return parts.joined(separator: "・")
@@ -200,7 +199,9 @@ struct ContentView: View {
                 } maximumValueLabel: {
                     Image(systemName: "photo").imageScale(.large)
                 }
-                .frame(width: 140)
+                .frame(width: 150)
+                // ツールバーの丸い枠の端でアイコンが切れないよう、左右に少し余白
+                .padding(.horizontal, 6)
                 .help("タイルの大きさ")
             }
             Menu {
@@ -275,6 +276,11 @@ struct ContentView: View {
                 Button("画像をコピー") { model.copyImage(item) }
                 Button("ファイルをコピー") { model.copyFile(item) }
                 Button("パスをコピー") { model.copyPath(item) }
+                if !item.isFolder {
+                    Divider()
+                    Button("影を付けてコピー") { model.copyImageWithShadow(item) }
+                    Button("影を付けて保存") { model.saveWithShadow(item) }
+                }
                 Divider()
                 Button("拡大") {
                     model.selection = item.id
@@ -369,6 +375,12 @@ struct ContentView: View {
         default: break
         }
 
+        // トリミング中：Return でコピー（⇧ なら影も）・esc か T でやめる。ほかのキー（拡大・縮小・移動）はいつもどおり
+        if model.isZoomed, zoom.cropping {
+            if press.key == .return { model.copyCrop(shadow: press.modifiers.contains(.shift)); return .handled }
+            if press.key == .escape || press.characters == "t" { zoom.endCrop(); return .handled }
+        }
+
         if model.isZoomed {
             switch press.key {
             case .leftArrow, .upArrow: model.moveImage(by: -1); return .handled
@@ -385,8 +397,9 @@ struct ContentView: View {
             // 見るだけの回転（r で右、R で左。ファイルは変えない）
             case "r": zoom.rotate(clockwise: true)
             case "R": zoom.rotate(clockwise: false)
-            case "+", "=", ";": zoom.zoomIn(fit: fitScale)
-            case "-": zoom.zoomOut(fit: fitScale)
+            case "t": zoom.startCrop()   // トリミング
+            case "+", "=", ";": zoom.zoomIn()
+            case "-": zoom.zoomOut()
             case "0": zoom.actualSize()
             case "f": zoom.fitToWindow()
             default: return .ignored

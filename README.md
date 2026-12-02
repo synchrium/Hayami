@@ -45,6 +45,14 @@ On both, the single keys `y` (image), `Y` (file), and `c` (path) work too.
 - **Opens your screenshots folder** — on the Mac, the place you chose in ⇧⌘5 → Options (or the Desktop); on Windows, Pictures → Screenshots. Newest first
 - **New screenshots appear by themselves** — Hayami watches the folder, shows a new screenshot at the top, and selects it, ready to copy
 - **Copy the image, the file, or the path** — one keystroke each (see above)
+- **Copy with a shadow** — adds a Mac-style window shadow and puts the result straight on the clipboard (⌃⌘C on the Mac, Ctrl+Shift+Alt+C on Windows).
+  Works on screenshots you already have, including ⇧⌘4 area captures. Nothing is saved, so you can paste it right away.
+  To keep it as a file, right-click and choose Save with Shadow: `name_shadow.png` appears next to it (the original stays as it is).
+  Images that already have a shadow (transparent corners) don’t get a second one (since v0.5)
+- **Crop and paste right away** — while zoomed, press **T** to show a crop frame. Drag the handles, then press **Return / Enter** to copy,
+  or **⇧Return / Shift+Enter** to copy with a shadow. To keep it as a file, press **⌘S / Ctrl+S** (`name_crop.png`),
+  or **⇧⌘S / Ctrl+Shift+S** to add a shadow too (`name_crop_shadow.png`). The frame stays after copying or saving, so you can adjust and go again.
+  The original image is never changed. Handy for manuals and documents (since v0.5)
 - **Select several** — ⌘/Ctrl-click, ⇧-click, ⇧ + arrow keys, or Select All. File and path copies include everything you selected
 - **Drag to other apps** — drag one or many tiles. Dragging **copies** by default, so the original stays where it is.
   To **move** instead, hold ⌘ (Mac) or Shift (Windows) *before* you start dragging
@@ -192,6 +200,7 @@ Keys without ⌘ / Ctrl are the same on the Mac and on Windows.
 | `i` | Show / hide info | Show / hide info |
 | `s` / `S` | Next / previous sort order | Next / previous sort order |
 | `r` | Reload | Rotate right (`R` rotates left) |
+| `t` | | Crop (press again or Esc to stop) |
 | `z` / `Z` | Bigger / smaller tiles | |
 | `+` / `-` | | Zoom in / out |
 | `0` / `f` | | Actual size / fit to window |
@@ -203,8 +212,12 @@ Keys with ⌘ / Ctrl:
 | Action | Mac | Windows |
 | --- | --- | --- |
 | Copy the image / file / path | ⌘C / ⇧⌘C / ⌥⌘C | Ctrl+C / Ctrl+Alt+C / Ctrl+Shift+C |
+| Copy with a shadow | ⌃⌘C | Ctrl+Shift+Alt+C |
+| Copy the crop / copy it with a shadow (while cropping) | Return / ⇧Return (also ⌘C / ⌃⌘C) | Enter / Shift+Enter (also Ctrl+C / Ctrl+Shift+Alt+C) |
+| Save the crop / save it with a shadow (while cropping) | ⌘S / ⇧⌘S | Ctrl+S / Ctrl+Shift+S |
 | Select all | ⌘A | Ctrl+A |
-| Bigger / smaller / default tiles (zoom level while zoomed) | ⌘+ / ⌘− / ⌘0 | Ctrl++ / Ctrl+− / Ctrl+0, Ctrl + mouse wheel |
+| Bigger / smaller / default tiles (zoom level while zoomed) | ⌘+ / ⌘− / ⌘0, pinch, ⌘ + scroll | Ctrl++ / Ctrl+− / Ctrl+0, Ctrl + mouse wheel |
+| Zoom to fit (while zoomed) | ⌘9 | `f` |
 | Rotate right / left (while zoomed) | ⌘R / ⌘L | Ctrl+R / Ctrl+L |
 | Go up a folder | ⌘↑ | Alt+↑ |
 | Move to Trash | ⌘⌫ | Delete |

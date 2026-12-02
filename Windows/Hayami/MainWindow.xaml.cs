@@ -28,6 +28,7 @@ public partial class MainWindow : Window
         SetActiveLook(true);
         DataContext = model;
         model.ScrollRequested += ScrollToSelected;
+        Crop.SelectionChanged += UpdateCropHint;
         // 選び直したら、そのタイルが見えるところまでスクロール
         model.PropertyChanged += (_, e) =>
         {
@@ -38,6 +39,7 @@ public partial class MainWindow : Window
             }
             else if (e.PropertyName == nameof(FolderModel.IsZoomed))
             {
+                EndCrop();
                 if (model.IsZoomed) LoadZoomImage();
                 else ZoomImage.Source = null; // 大きな画像を持ちっぱなしにしない
                 // 拡大中は後ろの一覧を見えなくする（Fluent の窓は背景が透けるので、上に色を塗るのではなく隠す）。
@@ -129,10 +131,10 @@ public partial class MainWindow : Window
     /// <summary>上で Ctrl＋クリックとして扱ったときは、右クリックのメニューを出さない</summary>
     private void Tile_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
-        // フォルダはごみ箱に入れないので、その項目を隠す
+        // フォルダはごみ箱に入れない・影も付けないので、その項目を隠す
         if (sender is FrameworkElement { ContextMenu: { } menu, DataContext: TileViewModel tile })
         {
-            foreach (var item in menu.Items.OfType<FrameworkElement>().Where(i => Equals(i.Tag, "trash")))
+            foreach (var item in menu.Items.OfType<FrameworkElement>().Where(i => Equals(i.Tag, "trash") || Equals(i.Tag, "image")))
                 item.Visibility = tile.IsFolder ? Visibility.Collapsed : Visibility.Visible;
         }
         if (!suppressMenu) return;
@@ -151,6 +153,8 @@ public partial class MainWindow : Window
     private void CopyImage_Click(object sender, RoutedEventArgs e) => model.CopyImage();
     private void CopyFile_Click(object sender, RoutedEventArgs e) => model.CopyFile();
     private void CopyPath_Click(object sender, RoutedEventArgs e) => model.CopyPath();
+    private void CopyShadow_Click(object sender, RoutedEventArgs e) => model.CopyImageWithShadow();
+    private void SaveShadow_Click(object sender, RoutedEventArgs e) => model.SaveWithShadow();
     private void OpenDefault_Click(object sender, RoutedEventArgs e) => model.OpenInDefaultApp();
     private void Reveal_Click(object sender, RoutedEventArgs e) => model.RevealInExplorer();
     private void Recycle_Click(object sender, RoutedEventArgs e) => MoveToRecycleBin();
@@ -337,6 +341,7 @@ public partial class MainWindow : Window
             // 下で「画像を開けません」
         }
         if (id != zoomLoadId || !model.IsZoomed) return; // 読んでいる間に次の画像へ移った
+        EndCrop(); // 次の画像へ移ったら、トリミングはやめる
         zoomSource = image;
         ZoomImage.Source = image;
         ZoomMessage.Visibility = image == null ? Visibility.Visible : Visibility.Collapsed;
@@ -397,6 +402,148 @@ public partial class MainWindow : Window
         ApplyZoom();
     }
 
+    // MARK: - トリミング（元のファイルは変えない。切り取った分をコピーするか、別のファイルに保存する）
+
+    private bool IsCropping => Crop.Visibility == Visibility.Visible;
+
+    /// <summary>
+    /// 切り取る元の画像。拡大表示の画像（zoomSource）は裏のスレッドで読んでいて、こちらのスレッドからは切り取れない
+    /// （Freeze で「別のスレッドに所有されている」と落ちた）ので、トリミングを始めるときにこちらで読み直す
+    /// </summary>
+    private BitmapSource? cropSource;
+
+    private void StartCrop()
+    {
+        if (zoomSource == null || IsCropping || model.Selected is not { } tile) return;
+        cropSource = ClipboardCopy.LoadOriented(tile.Item.Path);
+        if (cropSource == null)
+        {
+            model.ShowToast(L.T("画像を開けません"));
+            return;
+        }
+        Crop.Visibility = Visibility.Visible;
+        CropHint.Visibility = Visibility.Visible;
+        Crop.UpdateLayout();
+        Crop.Reset();
+    }
+
+    private void EndCrop()
+    {
+        if (!IsCropping) return;
+        Crop.Visibility = Visibility.Collapsed;
+        CropHint.Visibility = Visibility.Collapsed;
+        cropSource = null; // 大きな画像を持ちっぱなしにしない
+    }
+
+    /// <summary>見えている向き（回して見ているならその向き）の画像</summary>
+    private BitmapSource? ShownSource()
+    {
+        if (cropSource == null) return null;
+        if (zoomRotation == 0) return cropSource;
+        return new TransformedBitmap(cropSource, new RotateTransform(90 * zoomRotation));
+    }
+
+    /// <summary>枠の範囲を、画像の画素の範囲に</summary>
+    private Int32Rect CropPixels(BitmapSource shown)
+    {
+        var f = Crop.Fraction;
+        int w = shown.PixelWidth, h = shown.PixelHeight;
+        var x = Math.Clamp((int)Math.Round(f.X * w), 0, w - 1);
+        var y = Math.Clamp((int)Math.Round(f.Y * h), 0, h - 1);
+        var cw = Math.Clamp((int)Math.Round(f.Width * w), 1, w - x);
+        var ch = Math.Clamp((int)Math.Round(f.Height * h), 1, h - y);
+        return new Int32Rect(x, y, cw, ch);
+    }
+
+    private BitmapSource? Cropped()
+    {
+        if (ShownSource() is not { } shown) return null;
+        return new CroppedBitmap(shown, CropPixels(shown));
+    }
+
+    private void UpdateCropHint()
+    {
+        if (!IsCropping || ShownSource() is not { } shown) return;
+        var r = CropPixels(shown);
+        CropHintText.Text = L.F("{0} × {1}　Enter：コピー　Shift+Enter：影を付けてコピー　Ctrl+S：保存　Ctrl+Shift+S：影を付けて保存　Esc：やめる", r.Width, r.Height);
+    }
+
+    private void CropCopy(bool shadow)
+    {
+        BitmapSource? image;
+        try
+        {
+            image = Cropped();
+        }
+        catch
+        {
+            image = null;
+        }
+        if (image == null)
+        {
+            model.ShowToast(L.T("コピーできませんでした"));
+            return;
+        }
+        var ok = shadow ? ShadowImage.CopyBitmap(image) : ClipboardCopy.CopyBitmap(image);
+        model.ShowToast(ok
+            ? (shadow ? L.T("切り取って影を付けてコピーしました") : L.T("切り取ってコピーしました"))
+            : L.T("コピーできませんでした"));
+        // 枠はそのまま（影なし・影ありを続けてコピーしたり、少し直してもう一度コピーしたりできるように）。やめるのは Esc
+    }
+
+    /// <summary>切り取って保存（「名前_crop.png」）。shadow なら影も付けて「名前_crop_shadow.png」</summary>
+    private void CropSave(bool shadow)
+    {
+        if (model.Selected is not { } tile) return;
+        BitmapSource? image;
+        try
+        {
+            image = Cropped();
+        }
+        catch
+        {
+            image = null;
+        }
+        string? saved = null;
+        try
+        {
+            if (image != null)
+                saved = shadow ? ShadowImage.SaveNew(ShadowImage.Render(image), tile.Item.Path, "_crop_shadow")
+                               : ShadowImage.SaveNew(image, tile.Item.Path, "_crop");
+        }
+        catch
+        {
+            saved = null;
+        }
+        model.ShowToast(saved != null ? L.F("切り取って保存しました：{0}", System.IO.Path.GetFileName(saved)) : L.T("保存できませんでした"));
+        // 保存のあとも枠はそのまま（コピーと同じ）
+    }
+
+    private void StartCrop_Click(object sender, RoutedEventArgs e) => StartCrop();
+    private void CropCopy_Click(object sender, RoutedEventArgs e) => CropCopy(shadow: false);
+    private void CropCopyShadow_Click(object sender, RoutedEventArgs e) => CropCopy(shadow: true);
+    private void CropSave_Click(object sender, RoutedEventArgs e) => CropSave(shadow: false);
+    private void CropSaveShadow_Click(object sender, RoutedEventArgs e) => CropSave(shadow: true);
+    private void CancelCrop_Click(object sender, RoutedEventArgs e) => EndCrop();
+
+    /// <summary>拡大表示の右クリック：ふだんは「トリミング」とコピー、トリミング中は切り取ったものをどうするか</summary>
+    private void ZoomPanel_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (zoomSource == null)
+        {
+            e.Handled = true;
+            return;
+        }
+        if (sender is FrameworkElement { ContextMenu: { } menu })
+        {
+            foreach (var item in menu.Items.OfType<FrameworkElement>())
+            {
+                var show = Equals(item.Tag, IsCropping ? "crop" : "view");
+                item.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+    }
+
     private void ZoomBy(double factor)
     {
         if (zoomSource == null) return;
@@ -432,6 +579,7 @@ public partial class MainWindow : Window
     {
         // スクロールバーをつかんだときは、ふつうに任せる
         if (e.OriginalSource is DependencyObject source && FindParent<System.Windows.Controls.Primitives.ScrollBar>(source) != null) return;
+        if (IsCropping) return; // トリミング中のドラッグは枠（CropOverlay）に任せる
         if (e.ClickCount == 2)
         {
             model.CloseZoom();
@@ -509,6 +657,29 @@ public partial class MainWindow : Window
         // Alt を押しているときは e.Key が System になり、本当のキーは SystemKey に入る
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
 
+        // トリミング中：Enter でコピー（Shift なら影も）・Ctrl+S で保存・Esc でやめる。
+        // Ctrl+C・Ctrl+Shift+Alt+C も切り取った分に。ほかのキー（拡大・縮小など）はいつもどおり
+        if (IsCropping && !e.IsRepeat)
+        {
+            var handled = true;
+            switch (key, mods)
+            {
+                case (Key.Enter, ModifierKeys.None): CropCopy(shadow: false); break;
+                case (Key.Enter, ModifierKeys.Shift): CropCopy(shadow: true); break;
+                case (Key.C, ModifierKeys.Control): CropCopy(shadow: false); break;
+                case (Key.C, ModifierKeys.Control | ModifierKeys.Shift | ModifierKeys.Alt): CropCopy(shadow: true); break;
+                case (Key.S, ModifierKeys.Control): CropSave(shadow: false); break;
+                case (Key.S, ModifierKeys.Control | ModifierKeys.Shift): CropSave(shadow: true); break; // マニュアル用の画像に
+                case (Key.Escape, _) or (Key.T, ModifierKeys.None): EndCrop(); break;
+                default: handled = false; break;
+            }
+            if (handled)
+            {
+                e.Handled = true;
+                return;
+            }
+        }
+
         if ((mods & ModifierKeys.Control) != 0)
         {
             var rest = mods & ~ModifierKeys.Control;
@@ -544,6 +715,7 @@ public partial class MainWindow : Window
                 case (Key.C, ModifierKeys.None): model.CopyImage(); break;
                 case (Key.C, ModifierKeys.Shift): model.CopyPath(); break;
                 case (Key.C, ModifierKeys.Alt): model.CopyFile(); break;
+                case (Key.C, ModifierKeys.Shift | ModifierKeys.Alt): model.CopyImageWithShadow(); break; // 影を付けてコピー
                 case (Key.A, ModifierKeys.None): model.SelectAll(); break;
                 case (Key.Z, ModifierKeys.None): model.Undo(); break; // ごみ箱に入れた・移した・名前を変えたのを戻す
                 case (Key.N, ModifierKeys.Shift): NewFolder(); break; // 新しいフォルダ（エクスプローラーと同じ）
@@ -622,6 +794,7 @@ public partial class MainWindow : Window
                 case Key.Left or Key.Up or Key.H or Key.K or Key.P: model.MoveImage(-1); break;
                 case Key.Right or Key.Down or Key.L or Key.J or Key.N: model.MoveImage(1); break;
                 case Key.R: Rotate(clockwise: !shift); break; // 見るだけの回転（r で右、R で左）
+                case Key.T when !shift: StartCrop(); break; // トリミング
                 // Space はクイックルック（Mac の Finder）と同じく、開く・閉じるのくり返し
                 case Key.Escape or Key.Enter or Key.Back or Key.Q or Key.Space: model.CloseZoom(); break;
                 // ＋ は US 配列の = ・JIS 配列の ; のキー（Mac 版の + = ; と同じ）

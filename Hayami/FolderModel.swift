@@ -550,12 +550,92 @@ final class FolderModel {
 
     /// 画像そのものは、受け取れるアプリが少ないので 1 枚だけ（右クリックした画像か、いま見ている 1 枚）
     func copyImage(_ item: ImageItem? = nil) {
+        // トリミング中の ⌘C は、切り取った分を
+        if item == nil, isZoomed, zoomState.cropping { copyCrop(shadow: false); return }
         guard let item = item ?? selectedItem, !item.isFolder else { return }
         if Clipboard.copyImage(item.url) {
             showToast(String(localized: "画像をコピーしました"))
         } else {
             showToast(String(localized: "画像をコピーできませんでした"))
         }
+    }
+
+    /// 影を付けてコピー（画像そのものと同じく 1 枚だけ）。⇧⌘4 の範囲のスクショにも Mac の窓のような影
+    func copyImageWithShadow(_ item: ImageItem? = nil) {
+        // トリミング中の ⌃⌘C は、切り取った分に影を付けて
+        if item == nil, isZoomed, zoomState.cropping { copyCrop(shadow: true); return }
+        guard let item = item ?? selectedItem, !item.isFolder else { return }
+        switch ShadowImage.copy(item.url) {
+        case .done: showToast(String(localized: "影を付けてコピーしました"))
+        case .alreadyShadowed: showToast(String(localized: "もう影が付いているので、そのままコピーしました"))
+        case .failed: showToast(String(localized: "影を付けられませんでした"))
+        }
+    }
+
+    /// 影を付けて保存（選んでいる全部。同じフォルダに「名前_shadow.png」、元のファイルはそのまま）
+    func saveWithShadow(_ item: ImageItem? = nil) {
+        let targets = targets(item).filter { !$0.isFolder }
+        guard !targets.isEmpty else { return }
+        var saved = 0, skipped = 0
+        var last: URL?
+        for target in targets {
+            let (result, url) = ShadowImage.save(target.url)
+            switch result {
+            case .done: saved += 1; last = url
+            case .alreadyShadowed: skipped += 1
+            case .failed: break
+            }
+        }
+        let failed = targets.count - saved - skipped
+        if saved == 1, targets.count == 1, let last {
+            showToast(String(localized: "影を付けて保存しました：\(last.lastPathComponent)"))
+        } else if saved > 0 {
+            showToast(String(localized: "影を付けて \(saved) 枚保存しました")
+                      + (failed > 0 ? String(localized: "（\(failed) 枚は失敗）") : ""))
+        } else if skipped > 0, failed == 0 {
+            showToast(String(localized: "もう影が付いているので、保存しませんでした"))
+        } else {
+            showToast(String(localized: "影を付けられませんでした"))
+        }
+    }
+
+    // MARK: - トリミング（拡大表示。元のファイルは変えない）
+
+    /// 枠の範囲を切り取った画像（見えている向きのまま）。トリミング中でなければ nil
+    private func croppedImage() -> CGImage? {
+        guard zoomState.cropping, let item = selectedItem, !item.isFolder,
+              let image = ImageLoader.orientedImage(at: item.url),
+              let shown = ShadowImage.rotated(image, quarterTurns: zoomState.rotation)
+        else { return nil }
+        let f = zoomState.crop
+        let w = CGFloat(shown.width), h = CGFloat(shown.height)
+        let x = min(max((f.minX * w).rounded(), 0), w - 1)
+        let y = min(max((f.minY * h).rounded(), 0), h - 1)
+        let cw = min(max((f.width * w).rounded(), 1), w - x)
+        let ch = min(max((f.height * h).rounded(), 1), h - y)
+        // cropping(to:) は左上が 0（拡大表示の枠と同じ向き）
+        return shown.cropping(to: CGRect(x: x, y: y, width: cw, height: ch))
+    }
+
+    /// 切り取ってコピー（shadow なら影も）。枠はそのまま（続けてコピー・調整できるように。やめるのは esc）
+    func copyCrop(shadow: Bool) {
+        guard let image = croppedImage(), ShadowImage.copyImage(image, shadow: shadow) else {
+            showToast(String(localized: "コピーできませんでした"))
+            return
+        }
+        showToast(shadow ? String(localized: "切り取って影を付けてコピーしました") : String(localized: "切り取ってコピーしました"))
+    }
+
+    /// 切り取って保存（「名前_crop.png」、shadow なら影も付けて「名前_crop_shadow.png」）。枠はそのまま
+    func saveCrop(shadow: Bool) {
+        guard let item = selectedItem, let image = croppedImage(),
+              let out = shadow ? ShadowImage.render(image) : image,
+              let saved = ShadowImage.saveNew(out, original: item.url, suffix: shadow ? "_crop_shadow" : "_crop")
+        else {
+            showToast(String(localized: "保存できませんでした"))
+            return
+        }
+        showToast(String(localized: "切り取って保存しました：\(saved.lastPathComponent)"))
     }
 
     func copyFile(_ item: ImageItem? = nil) {
@@ -699,7 +779,7 @@ final class FolderModel {
         let alert = NSAlert()
         alert.messageText = String(localized: "新規フォルダ")
         alert.informativeText = String(localized: "フォルダの名前を入れてください。")
-        let field = NSTextField(string: String(localized: "名称未設定フォルダ"))
+        let field = EditableField(string: String(localized: "名称未設定フォルダ"))
         field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
         alert.accessoryView = field
         alert.addButton(withTitle: String(localized: "作成"))
@@ -732,7 +812,7 @@ final class FolderModel {
         let alert = NSAlert()
         alert.messageText = String(localized: "名前を変更")
         alert.informativeText = String(localized: "新しい名前を入れてください。")
-        let field = NSTextField(string: old)
+        let field = EditableField(string: old)
         field.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
         alert.accessoryView = field
         alert.addButton(withTitle: String(localized: "変更"))
@@ -844,3 +924,23 @@ final class FolderModel {
     }
 }
 
+
+/// 名前を入れる欄（名前の変更・新しいフォルダ）。確かめの窓（NSAlert）の中ではメニューの命令が届かないので、
+/// ⌘X・⌘C・⌘V・⌘A・⌘Z を欄そのもので受け取る
+final class EditableField: NSTextField {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
+        guard let editor = currentEditor() as? NSTextView, window?.firstResponder === editor,
+              mods == .command || mods == [.command, .shift] else { return super.performKeyEquivalent(with: event) }
+        switch (event.charactersIgnoringModifiers?.lowercased() ?? "", mods) {
+        case ("x", .command): editor.cut(nil)
+        case ("c", .command): editor.copy(nil)
+        case ("v", .command): editor.paste(nil)
+        case ("a", .command): editor.selectAll(nil)
+        case ("z", .command): editor.undoManager?.undo()
+        case ("z", [.command, .shift]): editor.undoManager?.redo()
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
+}

@@ -715,7 +715,7 @@ public sealed class FolderModel : ObservableObject
 
     private System.Windows.Threading.DispatcherTimer? toastTimer;
 
-    private void ShowToast(string message)
+    public void ShowToast(string message)
     {
         Toast = message;
         toastTimer?.Stop();
@@ -741,6 +741,38 @@ public sealed class FolderModel : ObservableObject
     {
         if (Selected == null || Selected.IsFolder) return;
         ShowToast(ClipboardCopy.CopyImage(Selected.Item.Path) ? L.T("画像をコピーしました") : L.T("画像をコピーできませんでした"));
+    }
+
+    /// <summary>影を付けてコピー（画像そのものと同じく 1 枚だけ）</summary>
+    public void CopyImageWithShadow()
+    {
+        if (Selected == null || Selected.IsFolder) return;
+        ShowToast(ShadowImage.Copy(Selected.Item.Path) switch
+        {
+            ShadowResult.Done => L.T("影を付けてコピーしました"),
+            ShadowResult.AlreadyShadowed => L.T("もう影が付いているので、そのままコピーしました"),
+            _ => L.T("影を付けられませんでした"),
+        });
+    }
+
+    /// <summary>影を付けて保存（選んでいる全部。同じフォルダに「名前_shadow.png」、元のファイルはそのまま）</summary>
+    public void SaveWithShadow()
+    {
+        var targets = Targets().Where(t => !t.IsFolder).ToList();
+        if (targets.Count == 0) return;
+        int saved = 0, skipped = 0;
+        string? last = null;
+        foreach (var t in targets)
+        {
+            var (result, path) = ShadowImage.Save(t.Path);
+            if (result == ShadowResult.Done) { saved++; last = path; }
+            else if (result == ShadowResult.AlreadyShadowed) skipped++;
+        }
+        var failed = targets.Count - saved - skipped;
+        if (saved == 1 && targets.Count == 1) ShowToast(L.F("影を付けて保存しました：{0}", Path.GetFileName(last!)));
+        else if (saved > 0) ShowToast(L.F("影を付けて {0} 枚保存しました", saved) + (failed > 0 ? L.F("（{0} 枚は失敗）", failed) : ""));
+        else if (skipped > 0 && failed == 0) ShowToast(L.T("もう影が付いているので、保存しませんでした"));
+        else ShowToast(L.T("影を付けられませんでした"));
     }
 
     public void CopyFile()

@@ -50,8 +50,11 @@ struct HayamiApp: App {
                     .disabled(!model.canUndo)
             }
             // 「編集」のコピーを、Hayami の 3 つのコピーに置き換える（キーは Finder に合わせる）
+            // ただし、文字を書いている最中（名前の変更など）は、⌘X・⌘C・⌘V・⌘A を文字の欄に渡す
             CommandGroup(replacing: .pasteboard) {
-                Button("画像をコピー") { model.copyImage() }
+                Button("切り取り") { _ = textEditing(#selector(NSText.cut(_:))) }
+                    .keyboardShortcut("x")
+                Button("画像をコピー") { if !textEditing(#selector(NSText.copy(_:))) { model.copyImage() } }
                     .keyboardShortcut("c")
                     .disabled(model.selectedItem == nil)
                 Button("ファイルをコピー") { model.copyFile() }
@@ -60,8 +63,23 @@ struct HayamiApp: App {
                 Button("パスをコピー") { model.copyPath() }
                     .keyboardShortcut("c", modifiers: [.command, .option])
                     .disabled(model.selectedItem == nil)
+                // Mac で窓を撮ったときのような影（⇧⌘4 の範囲のスクショにも）
+                Button("影を付けてコピー") { model.copyImageWithShadow() }
+                    .keyboardShortcut("c", modifiers: [.command, .control])
+                    .disabled(model.selectedItem?.isFolder ?? true)
+                Button("影を付けて保存") { model.saveWithShadow() }
+                    .disabled(model.selectedItem?.isFolder ?? true)
+                // トリミング（拡大表示で T）中だけ：切り取った分を保存
+                Button("切り取って保存") { model.saveCrop(shadow: false) }
+                    .keyboardShortcut("s")
+                    .disabled(!(model.isZoomed && model.zoomState.cropping))
+                Button("切り取って影を付けて保存") { model.saveCrop(shadow: true) }
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                    .disabled(!(model.isZoomed && model.zoomState.cropping))
+                Button("貼り付け") { _ = textEditing(#selector(NSText.paste(_:))) }
+                    .keyboardShortcut("v")
                 Divider()
-                Button("すべてを選択") { model.selectAll() }
+                Button("すべてを選択") { if !textEditing(#selector(NSText.selectAll(_:))) { model.selectAll() } }
                     .keyboardShortcut("a")
                     .disabled(model.items.isEmpty)
             }
@@ -83,12 +101,22 @@ struct HayamiApp: App {
                     }
                 }
                 Divider()
-                Button("タイルを大きく") { model.stepTileSize(larger: true) }
-                    .keyboardShortcut("+")
-                Button("タイルを小さく") { model.stepTileSize(larger: false) }
-                    .keyboardShortcut("-")
-                Button("タイルを標準の大きさに") { model.resetTileSize() }
-                    .keyboardShortcut("0")
+                // 一覧ではタイルの大きさ、拡大中は画像の倍率（プレビューと同じ ⌘＋ ⌘− ⌘0 ⌘9）
+                Button(model.isZoomed ? "拡大する" : "タイルを大きく") {
+                    if model.isZoomed { model.zoomState.zoomIn() } else { model.stepTileSize(larger: true) }
+                }
+                .keyboardShortcut("+")
+                Button(model.isZoomed ? "縮小する" : "タイルを小さく") {
+                    if model.isZoomed { model.zoomState.zoomOut() } else { model.stepTileSize(larger: false) }
+                }
+                .keyboardShortcut("-")
+                Button(model.isZoomed ? "実際のサイズ" : "タイルを標準の大きさに") {
+                    if model.isZoomed { model.zoomState.actualSize() } else { model.resetTileSize() }
+                }
+                .keyboardShortcut("0")
+                Button("窓に合わせる") { model.zoomState.fitToWindow() }
+                    .keyboardShortcut("9")
+                    .disabled(!model.isZoomed)
                 Divider()
                 // ⌘R：一覧では読み直す、拡大中はプレビューと同じく右に回転（⌘L で左）
                 Button(model.isZoomed ? "右に回転" : "読み直す") {
@@ -112,4 +140,11 @@ struct HayamiApp: App {
             }
         }
     }
+}
+
+/// 文字を書いている最中（名前の変更の欄など）なら、編集のキーをその欄に渡す。渡したら true
+@MainActor
+func textEditing(_ action: Selector) -> Bool {
+    guard let w = NSApp.keyWindow ?? NSApp.modalWindow, w.firstResponder is NSText else { return false }
+    return NSApp.sendAction(action, to: nil, from: nil)
 }
