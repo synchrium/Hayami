@@ -182,7 +182,7 @@ public sealed class FolderModel : ObservableObject
 
     public const double MinTileSize = 80;
     public const double MaxTileSize = 480;
-    private static readonly double[] TileSizeSteps = [80, 120, 180, 240, 320, 400, 480];
+    public static readonly double[] TileSizeSteps = [80, 120, 180, 240, 320, 400, 480];
     private System.Windows.Threading.DispatcherTimer? saveTimer;
 
     /// <summary>タイルの画像の大きさ（スライダー・Ctrl＋＋ − ・z / Z・Ctrl＋ホイール）。次の起動でも覚えておく</summary>
@@ -540,6 +540,42 @@ public sealed class FolderModel : ObservableObject
         settings.Save();
     }
 
+    // MARK: - 画面の大きさ（画像・タイルの Ctrl＋＋ とは別。Mac 版の ⌃⌘＋ に当たる）
+
+    public static readonly double[] UiScaleSteps = [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
+
+    /// <summary>画面の大きさ。詳細の欄・ツールバー・ステータスバーなどをまとめて大きくする。次の起動でも覚えておく</summary>
+    public double UiScale
+    {
+        get => Math.Clamp(settings.UiScale <= 0 ? 1 : settings.UiScale, UiScaleSteps[0], UiScaleSteps[^1]);
+        set
+        {
+            value = Math.Clamp(value, UiScaleSteps[0], UiScaleSteps[^1]);
+            if (Math.Abs(settings.UiScale - value) < 0.001) return;
+            settings.UiScale = value;
+            settings.Save();
+            Notify();
+            Notify(nameof(TileFontSize));
+        }
+    }
+
+    /// <summary>タイルの名前の文字の大きさ（画面の大きさに合わせる）</summary>
+    public double TileFontSize => 12 * UiScale;
+
+    public void StepUiScale(bool larger)
+    {
+        var s = UiScale;
+        UiScale = larger ? UiScaleSteps.FirstOrDefault(x => x > s + 0.001, UiScaleSteps[^1])
+                         : UiScaleSteps.LastOrDefault(x => x < s - 0.001, UiScaleSteps[0]);
+        ShowToast(L.F("画面の大きさ {0}%", (int)Math.Round(UiScale * 100)));
+    }
+
+    public void ResetUiScale()
+    {
+        UiScale = 1;
+        ShowToast(L.F("画面の大きさ {0}%", 100));
+    }
+
     public string Theme
     {
         get => settings.Theme;
@@ -830,6 +866,29 @@ public sealed class FolderModel : ObservableObject
         }
         settings.Save();
         Notify(nameof(IsFavorite));
+    }
+
+    /// <summary>設定の窓の「お気に入り」タブ：from 番目を to 番目へ（ドラッグ・↑ ↓）。番号 1〜9 は並んだ順に振り直される</summary>
+    public void MoveFavorite(int from, int to)
+    {
+        var list = settings.Favorites ??= [KnownFolders.Screenshots()];
+        if (from < 0 || from >= list.Count || to < 0 || to >= list.Count || from == to) return;
+        var path = list[from];
+        list.RemoveAt(from);
+        list.Insert(to, path);
+        settings.Save();
+    }
+
+    /// <summary>設定の窓の − のボタン（フォルダは消さない。お気に入りから外すだけ）</summary>
+    public void RemoveFavorite(int index)
+    {
+        var list = settings.Favorites ??= [KnownFolders.Screenshots()];
+        if (index < 0 || index >= list.Count) return;
+        var name = KnownFolders.DisplayName(list[index]);
+        list.RemoveAt(index);
+        settings.Save();
+        Notify(nameof(IsFavorite));
+        ShowToast(L.F("“{0}” をお気に入りから外しました", name));
     }
 
     /// <summary>お気に入りのフォルダを開く（☆ のメニュー・1〜9 のキー）</summary>

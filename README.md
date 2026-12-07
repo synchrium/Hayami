@@ -66,12 +66,14 @@ On both, the single keys `y` (image), `Y` (file), and `c` (path) work too.
 - **Sort** — newest, oldest, by name, or by name reversed
 - **Tile size** — a slider, or ⌘/Ctrl + plus / minus
 - **Appearance** — follow the system, light, or dark
+- **Interface size** — make file names, the info panel and other text larger, separately from the tiles (⌃⌘+ / ⌃⌘− on the Mac, Ctrl+Alt+ + / − on Windows) (since v0.6)
+- **Settings window and key list** — open Settings with ⌘, / Ctrl+, (or the gear button on Windows). Forgot a key? ⌘/ / F1 shows a searchable list (since v0.6)
 - **Keyboard first** — arrow keys or `h` `j` `k` `l`, and single keys for everything (see [Keys](#keys))
 - **Fast** — thumbnails come from Quick Look on the Mac (the same as the Finder) and from the same system as File Explorer on Windows, and only the visible ones are loaded
 - **English and Japanese**
 - **No data collection** — Hayami never sends your images or folder information anywhere. It only goes online for these two things:
   - **Update notices** (since v0.3): once a day, Hayami checks GitHub for a new version and shows a bar at the top of the window if there is one.
-    It sends only the app name. You can turn this off (the Hayami menu on the Mac, the appearance button's menu on Windows)
+    It sends only the app name. You can turn this off (Settings, in the Other tab)
   - **Open in Maps**: only when you click it, opens Apple Maps on the Mac or Google Maps on Windows
 
 ## Requirements
@@ -175,6 +177,7 @@ Hayami opens the folder you used last time. The first time, it opens your screen
 - **Rename**: select a tile and press F2 (fn+F2 on some Mac keyboards), or right-click. The name is selected up to the extension
 - **Favorite folders**: in the folder you have open, press ⌘D / Ctrl+D (or use the ☆ button in the toolbar). Open them from the ☆ menu or with **keys 1–9**.
   Your screenshots folder is number 1 at first. To remove a folder, do the same thing again in that folder
+  You can drag to reorder them in Settings (keys 1–9 follow that order).
 - **Sort as you look**: select images and press **⇧1–9** (**Shift+1–9** on Windows) to move them into that favorite folder.
   You can move several at once, or use **Move Selected Images To** in the ☆ menu. Undo with ⌘Z / Ctrl+Z
 
@@ -228,6 +231,9 @@ Keys with ⌘ / Ctrl:
 | Info | ⌘I | |
 | Reload (in the grid) | ⌘R | |
 | Open a folder / your screenshots folder | ⌘O / ⇧⌘O | |
+| Interface size: larger / smaller / default | ⌃⌘+ / ⌃⌘− / ⌃⌘0 | Ctrl+Alt+ + / Ctrl+Alt+− / Ctrl+Alt+0 |
+| Settings | ⌘, | Ctrl+, |
+| Key list | ⌘/ or `?` | F1, Ctrl+/ or `?` |
 
 ## Feedback
 

@@ -1,0 +1,199 @@
+//
+//  KeyHelpWindow.cs
+//  Hayami (Windows)
+//
+//  Copyright (C) 2026  synchrium
+//
+
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace Hayami;
+
+/// <summary>
+/// キーの一覧（F1・Ctrl+/・?・ツールバーの ? のボタン）。Mac 版の ⌘/ と同じ。
+/// キーを変えたら、ここも合わせて直す（MainWindow.xaml.cs の HandleKey）
+/// </summary>
+public static class KeyHelpWindow
+{
+    private record Row(string Keys, string Ja, string En);
+    private record Section(string Ja, string En, Row[] Rows);
+
+    private static readonly Section[] Sections =
+    [
+        new("一覧", "Grid",
+        [
+            new("← → ↑ ↓   h l k j", "画像を選ぶ（Shift＋矢印で範囲を広げる）", "Select an image (Shift+arrows to extend)"),
+            new("g g   G   Home   End", "最初 / 最後の画像へ", "Go to the first / last image"),
+            new("Enter   Space", "拡大する", "Open the image large"),
+            new("Esc", "選ぶのをやめる", "Deselect"),
+            new("Backspace   Alt+↑", "上のフォルダへ", "Go to the parent folder"),
+            new("r", "読み直す", "Reload"),
+            new("z   Z   Ctrl+ホイール", "タイルを大きく / 小さく", "Bigger / smaller tiles"),
+            new("Ctrl+A", "すべてを選ぶ", "Select all"),
+            new("s   S", "並び順を変える", "Change the sort order"),
+            new("i", "詳細の欄を出す / 隠す", "Show / hide the info panel"),
+            new("o", "いつものアプリで開く", "Open in the default app"),
+        ]),
+        new("拡大中", "Large view",
+        [
+            new("← → ↑ ↓   h l k j   p n", "前 / 次の画像", "Previous / next image"),
+            new("Enter   Space   Esc   Backspace   q", "一覧に戻る", "Back to the grid"),
+            new("+ ;   -   Ctrl++   Ctrl+-", "拡大 / 縮小", "Zoom in / out"),
+            new("0", "実際のサイズ", "Actual size"),
+            new("f   Ctrl+0", "窓に合わせる", "Fit to window"),
+            new("r   R   Ctrl+R   Ctrl+L", "右 / 左に回転（見るだけ、ファイルは変えない）", "Rotate right / left (view only, the file is not changed)"),
+            new("t", "トリミングを始める", "Start cropping"),
+        ]),
+        new("トリミング中", "Cropping",
+        [
+            new("Enter   Shift+Enter", "切り取った分をコピー / 影を付けてコピー", "Copy the crop / copy with a shadow"),
+            new("Ctrl+S   Ctrl+Shift+S", "切り取って保存 / 影を付けて保存", "Save the crop / save with a shadow"),
+            new("Esc   t", "トリミングをやめる", "Stop cropping"),
+        ]),
+        new("コピー", "Copy",
+        [
+            new("Ctrl+C   y", "画像をコピー", "Copy the image"),
+            new("Ctrl+Alt+C   Y", "ファイルをコピー", "Copy the file"),
+            new("Ctrl+Shift+C   c", "パスをコピー", "Copy the path"),
+            new("Ctrl+Shift+Alt+C", "影を付けてコピー", "Copy with a shadow"),
+        ]),
+        new("ファイル", "Files",
+        [
+            new("Ctrl+Shift+N", "新しいフォルダ", "New folder"),
+            new("F2", "名前を変更", "Rename"),
+            new("Delete", "ごみ箱に入れる", "Move to the Recycle Bin"),
+            new("Ctrl+Z", "取り消す（ごみ箱・移動・名前の変更）", "Undo (recycle bin, move, rename)"),
+        ]),
+        new("お気に入り", "Favorites",
+        [
+            new("1 〜 9", "お気に入りのフォルダを開く", "Open a favorite folder"),
+            new("Shift+1 〜 Shift+9", "選んでいる画像をお気に入りのフォルダへ移す", "Move the selected images to a favorite folder"),
+            new("Ctrl+D", "このフォルダをお気に入りに追加 / 外す", "Add / remove this folder"),
+        ]),
+        new("見た目・そのほか", "View & more",
+        [
+            new("Ctrl++   Ctrl+-   Ctrl+0", "タイルの大きさ（拡大中は画像の倍率）", "Tile size (image zoom in the large view)"),
+            new("Ctrl+Alt+;   Ctrl+Alt+-   Ctrl+Alt+0", "画面の大きさ（詳細の欄・ツールバーなど）", "Screen size (info panel, toolbar and more)"),
+            new("Ctrl+,", "設定", "Settings"),
+            new("F1   Ctrl+/   ?", "キーの一覧（この窓）", "Keyboard shortcuts (this window)"),
+            new("Esc", "この窓・設定の窓を閉じる", "Close this window or Settings"),
+        ]),
+    ];
+
+    /// <summary>開いているキーの一覧（2 つ目は開かず、前に出す）</summary>
+    private static Window? current;
+
+    /// <summary>モーダルにせず、メインの窓より手前に出したままにする（見ながらキーを試せるように。Owner を付けると後ろに隠れない）</summary>
+    public static void Show(Window owner, FolderModel model)
+    {
+        if (current != null)
+        {
+            current.Activate();
+            return;
+        }
+        var search = new TextBox { Margin = new Thickness(12), Padding = new Thickness(6, 4, 6, 4) };
+        var placeholder = new TextBlock
+        {
+            Text = L.T("絞り込む（例：コピー）"),
+            Opacity = 0.5,
+            IsHitTestVisible = false,
+            Margin = new Thickness(22, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var top = new Grid();
+        top.Children.Add(search);
+        top.Children.Add(placeholder);
+
+        var body = new StackPanel { Margin = new Thickness(16, 4, 16, 16) };
+        var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+
+        void Fill()
+        {
+            placeholder.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            var q = search.Text.Trim().ToLowerInvariant();
+            body.Children.Clear();
+            foreach (var section in Sections)
+            {
+                var rows = q.Length == 0 ? section.Rows
+                    : section.Rows.Where(r => r.Keys.ToLowerInvariant().Contains(q) || r.Ja.Contains(q) || r.En.ToLowerInvariant().Contains(q)).ToArray();
+                if (rows.Length == 0) continue;
+                body.Children.Add(new TextBlock
+                {
+                    Text = L.IsJapanese ? section.Ja : section.En,
+                    FontWeight = FontWeights.Bold,
+                    FontSize = 15,
+                    Margin = new Thickness(0, body.Children.Count == 0 ? 0 : 14, 0, 6),
+                });
+                foreach (var row in rows)
+                {
+                    var g = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    g.Children.Add(new TextBlock { Text = row.Keys, FontFamily = new FontFamily("Consolas, Yu Gothic UI"), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                    var desc = new TextBlock { Text = L.IsJapanese ? row.Ja : row.En, Opacity = 0.75, TextWrapping = TextWrapping.Wrap };
+                    Grid.SetColumn(desc, 1);
+                    g.Children.Add(desc);
+                    body.Children.Add(g);
+                }
+            }
+            if (body.Children.Count == 0)
+                body.Children.Add(new TextBlock { Text = L.T("見つかりません"), Opacity = 0.7 });
+        }
+        search.TextChanged += (_, _) => Fill();
+        Fill();
+
+        // 下：Hayami のページ（GitHub）
+        var link = new Hyperlink(new Run(L.T("Hayami のページ（GitHub）"))) { NavigateUri = new Uri("https://github.com/synchrium/Hayami") };
+        link.RequestNavigate += (_, e) =>
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+            e.Handled = true;
+        };
+        var bottom = new TextBlock(link) { Margin = new Thickness(16, 10, 16, 12) };
+
+        var root = new DockPanel();
+        DockPanel.SetDock(top, Dock.Top);
+        DockPanel.SetDock(bottom, Dock.Bottom);
+        root.Children.Add(top);
+        root.Children.Add(bottom);
+        root.Children.Add(scroll);
+
+        var window = new Window
+        {
+            Title = L.T("キーの一覧"),
+            Content = root,
+            Owner = owner,
+            Width = 680,
+            Height = 720,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+        };
+        window.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) { window.Close(); e.Handled = true; }
+        };
+
+        // 画面の大きさに合わせて、窓の中身をまとめて大きくする（開いたまま変えても追従）
+        void ApplyScale()
+        {
+            var k = model.UiScale;
+            root.LayoutTransform = Math.Abs(k - 1) < 0.001 ? Transform.Identity : new ScaleTransform(k, k);
+            window.Width = 680 * k;
+            window.Height = Math.Min(720 * k, SystemParameters.WorkArea.Height);
+        }
+        PropertyChangedEventHandler onScale = (_, e) => { if (e.PropertyName == nameof(FolderModel.UiScale)) ApplyScale(); };
+        model.PropertyChanged += onScale;
+        window.Closed += (_, _) => model.PropertyChanged -= onScale;
+        ApplyScale();
+
+        window.Loaded += (_, _) => search.Focus();
+        window.Closed += (_, _) => current = null;
+        current = window;
+        window.Show();
+    }
+}

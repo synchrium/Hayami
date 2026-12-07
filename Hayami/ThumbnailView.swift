@@ -79,7 +79,7 @@ struct TileView: View {
 
             // フォルダは Finder と同じ表示名（Downloads → ダウンロード、.localized を外す）
             Text(item.isFolder ? FileManager.default.displayName(atPath: item.url.path) : item.url.lastPathComponent)
-                .font(.caption)
+                .uiFont(.caption)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(width: side)

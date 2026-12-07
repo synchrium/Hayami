@@ -11,6 +11,8 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(FolderModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.uiScale) private var uiScale
     @FocusState private var focused: Bool
     /// 拡大の倍率と回転（メニューの ⌘R ⌘L からも回せるよう、モデルが持つ）
     private var zoom: ZoomState { model.zoomState }
@@ -65,7 +67,12 @@ struct ContentView: View {
         .toolbar { toolbar }
         .inspector(isPresented: $model.showInfo) {
             InfoView(item: model.selectedItem)
-                .inspectorColumnWidth(min: 220, ideal: 280, max: 420)
+                .inspectorColumnWidth(min: 220 * uiScale, ideal: 280 * uiScale, max: 420 * uiScale)
+        }
+        // 設定（⌘,・⭐ の「お気に入りを並べ替える…」）。シートなので閉じるまで後ろに隠れない
+        .sheet(isPresented: $model.showSettings, onDismiss: { focused = true }) {
+            SettingsView()
+                .environment(model)
         }
     }
 
@@ -89,7 +96,7 @@ struct ContentView: View {
                 ForEach(Array(model.breadcrumbs.enumerated()), id: \.element.id) { index, crumb in
                     if index > 0 {
                         Image(systemName: "chevron.right")
-                            .font(.caption2)
+                            .uiFont(.caption2)
                             .foregroundStyle(.tertiary)
                     }
                     Button { model.openCrumb(crumb.url) } label: {
@@ -98,9 +105,9 @@ struct ContentView: View {
                         } icon: {
                             Image(nsImage: NSWorkspace.shared.icon(forFile: crumb.url.path))
                                 .resizable()
-                                .frame(width: 14, height: 14)
+                                .frame(width: 14 * uiScale, height: 14 * uiScale)
                         }
-                        .font(.caption)
+                        .uiFont(.caption)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 3)
                         .contentShape(Rectangle())
@@ -116,7 +123,7 @@ struct ContentView: View {
         // 長いときは右端（いまいる場所）が見えるように
         .defaultScrollAnchor(.trailing)
         }
-        .frame(height: 24)
+        .frame(height: 24 * uiScale)
     }
 
     /// 左は枚数・フォルダの数・選んでいる数（拡大中は何枚目かと名前）、右は画素・大きさ（拡大中は倍率・回転も）
@@ -126,7 +133,7 @@ struct ContentView: View {
             Spacer(minLength: 16)
             Text(statusRight).lineLimit(1).monospacedDigit()
         }
-        .font(.caption)
+        .uiFont(.caption)
         .foregroundStyle(.secondary)
         .padding(.horizontal, 12)
         .padding(.vertical, 4)
@@ -164,6 +171,7 @@ struct ContentView: View {
             } actions: {
                 Button("フォルダを開く…") { model.chooseFolder() }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity) // 窓いっぱいに広げて、パスバーとステータスバーを下に置く
         } else if model.items.isEmpty {
             ContentUnavailableView {
                 Label("画像がありません", systemImage: "photo.on.rectangle")
@@ -172,6 +180,7 @@ struct ContentView: View {
             } actions: {
                 Button("フォルダを開く…") { model.chooseFolder() }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity) // 窓いっぱいに広げて、パスバーとステータスバーを下に置く
         } else {
             grid
         }
@@ -368,6 +377,7 @@ struct ContentView: View {
         case "i": model.showInfo.toggle(); return .handled
         case "s": model.cycleSortOrder(); return .handled
         case "S": model.cycleSortOrder(forward: false); return .handled
+        case "?": openWindow(id: "keys"); return .handled   // キーの一覧（⌘/ と同じ）
         // お気に入りのフォルダへ（1〜9 番目）
         case "1", "2", "3", "4", "5", "6", "7", "8", "9":
             model.openFavorite(at: Int(press.characters)! - 1)
@@ -441,7 +451,7 @@ struct ContentView: View {
     @ViewBuilder private var toast: some View {
         if let message = model.toast {
             Text(message)
-                .font(.callout.weight(.medium))
+                .uiFont(.callout, weight: .medium)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .background(.regularMaterial, in: Capsule())
@@ -501,6 +511,11 @@ struct FavoritesMenuItems: View {
                 }
             }
             .disabled(model.targets().isEmpty)
+            Divider()
+            Button("お気に入りを並べ替える…") {
+                model.settingsTab = .favorites
+                model.showSettings = true
+            }
         }
     }
 }
@@ -529,6 +544,7 @@ struct UpdateBanner: View {
                 .help("閉じる（次に起動したときにまた知らせます）")
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
+        .uiFont(.body)
         .background(.bar)
         .overlay(alignment: .bottom) { Divider() }
     }

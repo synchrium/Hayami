@@ -116,7 +116,7 @@ struct ZoomView: View {
                     .overlay(alignment: .top) {
                         if zoom.cropping {
                             Text(cropHint(image))
-                                .font(.callout.weight(.medium))
+                                .uiFont(.callout, weight: .medium)
                                 .padding(.horizontal, 14).padding(.vertical, 6)
                                 .background(.regularMaterial, in: Capsule())
                                 .padding(.top, 12)

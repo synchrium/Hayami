@@ -7,6 +7,7 @@
 
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace Hayami;
@@ -63,5 +64,47 @@ public partial class App : Application
             _ => ThemeMode.System,
         };
 #pragma warning restore WPF0001
+        currentTheme = theme;
+        if (!hooked)
+        {
+            hooked = true;
+            // あとから開く窓にも効かせる・Windows の設定（ライト／ダーク）を変えたときも追いかける
+            EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) => { if (s is Window w) PaintBackground(w); }));
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) => Current?.Dispatcher.BeginInvoke(new Action(PaintAll));
+        }
+        PaintAll();
+    }
+
+    private static string currentTheme = "System";
+    private static bool hooked;
+
+    /// <summary>
+    /// ライトのときは窓の背景を白にする（Windows 11 の半透明の背景 Mica は壁紙の色が透けて青っぽく見えるため。
+    /// スクショの白と見比べやすいように）。ダークは今までどおり
+    /// </summary>
+    private static void PaintAll()
+    {
+        foreach (Window w in Current.Windows) PaintBackground(w);
+    }
+
+    private static void PaintBackground(Window w)
+    {
+        if (IsLight()) w.Background = Brushes.White;
+        else w.ClearValue(Window.BackgroundProperty);
+    }
+
+    private static bool IsLight()
+    {
+        if (currentTheme == "Light") return true;
+        if (currentTheme == "Dark") return false;
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue("AppsUseLightTheme") is not int v || v != 0;
+        }
+        catch
+        {
+            return true;
+        }
     }
 }

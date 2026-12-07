@@ -20,6 +20,8 @@ public sealed class Settings
     public bool ShowInfo { get; set; }
     /// <summary>外観：System（Windows に合わせる）・Light・Dark</summary>
     public string Theme { get; set; } = "System";
+    /// <summary>画面の大きさ（詳細の欄・ツールバー・ステータスバー・タイルの名前。Ctrl+Alt+＋ − 0）</summary>
+    public double UiScale { get; set; } = 1;
     /// <summary>お気に入りのフォルダ（null ならまだ決めていない＝スクショのフォルダだけ）</summary>
     public List<string>? Favorites { get; set; }
     /// <summary>新しい版を確かめる（1 日 1 回、GitHub の Release を見るだけ）</summary>

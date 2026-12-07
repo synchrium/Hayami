@@ -55,7 +55,8 @@
                                Stretch="Uniform" StretchDirection="DownOnly"
                                RenderOptions.BitmapScalingMode="HighQuality" />
                         <TextBlock Text="{Binding Name}" Width="{Binding Side}" Margin="0,6,0,0"
-                                   FontSize="12" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                   FontSize="{Binding DataContext.TileFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                   TextAlignment="Center" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
                 <!-- 何枚か選んでいるときの「いま見ている 1 枚」は枠を太く（重ねて描くので中身はずれない） -->
@@ -72,7 +73,7 @@
 
     <DockPanel>
         <!-- ステータスバー（窓の下）。左は枚数など、右は選んでいる画像の画素・大きさ（拡大中は倍率・回転も） -->
-        <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" Padding="12,4"
+        <Border x:Name="StatusBar" DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" Padding="12,4"
                 BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding StatusRight}" FontSize="12" Opacity="0.75" />
@@ -96,7 +97,7 @@
         </Border>
 
         <!-- 上の 1 行：左に ↑ とパンくずリスト（エクスプローラーと同じ）、右にアイコンだけのボタン（Mac 版と同じ順） -->
-        <DockPanel DockPanel.Dock="Top" Margin="10,8,10,6">
+        <DockPanel x:Name="TopBar" DockPanel.Dock="Top" Margin="10,8,10,6">
             <DockPanel.Resources>
                 <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                     <Setter Property="Focusable" Value="False" />
@@ -115,7 +116,7 @@
                 <TextBlock Text="&#xE74A;" Style="{StaticResource Icon}" />
             </Button>
 
-            <!-- 右のボタン（右から：詳細・外観・フォルダを開く・読み直す・並び順・タイルの大きさ） -->
+            <!-- 右のボタン（右から：詳細・キーの一覧・設定・フォルダを開く・読み直す・並び順・タイルの大きさ） -->
             <ToggleButton DockPanel.Dock="Right" IsChecked="{Binding ShowInfo, Mode=OneWay}" Click="Info_Click"
                           ToolTip="{local:T '詳細（I）'}">
                 <ToggleButton.Style>
@@ -128,8 +129,11 @@
                 </ToggleButton.Style>
                 <TextBlock Text="&#xE946;" Style="{StaticResource Icon}" />
             </ToggleButton>
-            <Button DockPanel.Dock="Right" Click="Theme_Click" Style="{StaticResource IconButton}" ToolTip="{local:T '外観'}">
-                <TextBlock Text="&#xE790;" Style="{StaticResource Icon}" />
+            <Button DockPanel.Dock="Right" Click="KeyHelp_Click" Style="{StaticResource IconButton}" ToolTip="{local:T 'キーの一覧（F1）'}">
+                <TextBlock Text="&#xE897;" Style="{StaticResource Icon}" />
+            </Button>
+            <Button DockPanel.Dock="Right" Click="Settings_Click" Style="{StaticResource IconButton}" ToolTip="{local:T '設定（Ctrl+,）'}">
+                <TextBlock Text="&#xE713;" Style="{StaticResource Icon}" />
             </Button>
             <!-- お気に入りのフォルダ（いまのフォルダが入っていれば塗りつぶし） -->
             <Button DockPanel.Dock="Right" Click="Favorites_Click" Style="{StaticResource IconButton}"
@@ -208,7 +212,7 @@
         </DockPanel>
 
         <!-- 詳細（右の欄、TUI 版の i） -->
-        <Border DockPanel.Dock="Right" Width="300" BorderThickness="1,0,0,0"
+        <Border x:Name="InfoPanel" DockPanel.Dock="Right" Width="300" BorderThickness="1,0,0,0"
                 BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 Visibility="{Binding ShowInfo, Converter={StaticResource BoolToVisibility}}">
             <Grid>
@@ -354,7 +358,7 @@
             </Grid>
 
             <!-- コピーしたあとに少しだけ出す知らせ -->
-            <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,20"
+            <Border x:Name="ToastBox" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,20"
                     Padding="16,8" CornerRadius="16" IsHitTestVisible="False"
                     Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
                     BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">

@@ -17,13 +17,19 @@ struct HayamiApp: App {
         Window("Hayami", id: "main") {
             ContentView()
                 .environment(model)
+                .environment(\.uiScale, model.uiScale)
+                .onAppear { UIScaleKeys.install(model) }
         }
         .defaultSize(width: 1000, height: 700)
         .commands {
             // 「Hayami」メニュー（「Hayami について」の下）
+            // 設定はメインの窓のシート（後ろに隠れて迷子にならないように）
+            CommandGroup(replacing: .appSettings) {
+                Button("設定…") { model.showSettings = true }
+                    .keyboardShortcut(",")
+            }
             CommandGroup(after: .appInfo) {
                 Button("新しい版を確かめる…") { Task { await model.checkForUpdate(force: true) } }
-                Toggle("新しい版を自動で確かめる（1 日 1 回）", isOn: Bindable(model).checkUpdates)
             }
             CommandGroup(replacing: .newItem) {
                 Button("フォルダを開く…") { model.chooseFolder() }
@@ -95,11 +101,6 @@ struct HayamiApp: App {
                         Text(order.title).tag(order)
                     }
                 }
-                Picker("外観", selection: Bindable(model).appearance) {
-                    ForEach(Appearance.allCases) { appearance in
-                        Text(appearance.title).tag(appearance)
-                    }
-                }
                 Divider()
                 // 一覧ではタイルの大きさ、拡大中は画像の倍率（プレビューと同じ ⌘＋ ⌘− ⌘0 ⌘9）
                 Button(model.isZoomed ? "拡大する" : "タイルを大きく") {
@@ -118,6 +119,14 @@ struct HayamiApp: App {
                     .keyboardShortcut("9")
                     .disabled(!model.isZoomed)
                 Divider()
+                // 画面の大きさ（詳細の欄などの文字。画像・タイルの ⌘＋ とは別。Hikae の「画面全体の大きさ」と同じキー）
+                Button("画面を大きく") { model.stepUIScale(larger: true) }
+                    .keyboardShortcut("+", modifiers: [.command, .control])
+                Button("画面を小さく") { model.stepUIScale(larger: false) }
+                    .keyboardShortcut("-", modifiers: [.command, .control])
+                Button("画面を標準の大きさに") { model.resetUIScale() }
+                    .keyboardShortcut("0", modifiers: [.command, .control])
+                Divider()
                 // ⌘R：一覧では読み直す、拡大中はプレビューと同じく右に回転（⌘L で左）
                 Button(model.isZoomed ? "右に回転" : "読み直す") {
                     if model.isZoomed { model.zoomState.rotate(clockwise: true) } else { model.reload() }
@@ -126,6 +135,10 @@ struct HayamiApp: App {
                 Button("左に回転") { model.zoomState.rotate(clockwise: false) }
                     .keyboardShortcut("l")
                     .disabled(!model.isZoomed)
+            }
+            // ヘルプメニュー（macOS の検索欄の下に）
+            CommandGroup(replacing: .help) {
+                HelpMenuItems()
             }
             // Finder と同じ「移動」メニュー
             CommandMenu("移動") {
@@ -139,6 +152,12 @@ struct HayamiApp: App {
                     .environment(model)
             }
         }
+        // キーの一覧（ヘルプ ▸ キーの一覧 ⌘/・一覧で ?）
+        Window("キーの一覧", id: "keys") {
+            KeyHelpView()
+                .environment(model)
+        }
+        .defaultSize(width: 600, height: 680)
     }
 }
 

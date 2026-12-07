@@ -105,7 +105,7 @@ final class FolderModel {
 
     /// タイルの画像の大きさ（スライダー・⌘＋ ⌘− ・z / Z）。次の起動でも覚えておく
     static let tileSizeRange: ClosedRange<Double> = 80...480
-    private static let tileSizeSteps: [Double] = [80, 120, 180, 240, 320, 400, 480]
+    static let tileSizeSteps: [Double] = [80, 120, 180, 240, 320, 400, 480]
     var tileSize: Double = {
         let saved = UserDefaults.standard.double(forKey: "tileSize")
         return saved > 0 ? min(max(saved, 80), 480) : 180
@@ -153,6 +153,26 @@ final class FolderModel {
         let i = all.firstIndex(of: sortOrder) ?? 0
         sortOrder = all[(i + (forward ? 1 : all.count - 1)) % all.count]
         showToast(String(localized: sortOrder.title))
+    }
+
+    /// 画面の大きさ（詳細の欄・タイルの名前・パスバー・ステータスバーの文字。⌃⌘＋ ⌃⌘− ⌃⌘0）。次の起動でも覚えておく
+    static let uiScaleSteps: [Double] = [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2]
+    var uiScale: Double = {
+        let saved = UserDefaults.standard.double(forKey: "uiScale")
+        return saved > 0 ? min(max(saved, 0.85), 2) : 1
+    }() {
+        didSet { UserDefaults.standard.set(uiScale, forKey: "uiScale") }
+    }
+
+    func stepUIScale(larger: Bool) {
+        let steps = Self.uiScaleSteps
+        uiScale = larger ? (steps.first { $0 > uiScale + 0.001 } ?? steps.last!) : (steps.last { $0 < uiScale - 0.001 } ?? steps.first!)
+        showToast(String(localized: "画面の大きさ \(Int((uiScale * 100).rounded()))%"))
+    }
+
+    func resetUIScale() {
+        uiScale = 1
+        showToast(String(localized: "画面の大きさ \(Int((uiScale * 100).rounded()))%"))
     }
 
     /// 外観。次の起動でも覚えておく
@@ -358,6 +378,40 @@ final class FolderModel {
     func favoriteName(at index: Int) -> String {
         FileManager.default.displayName(atPath: favorites[index].path)
     }
+
+    /// 設定の窓の「お気に入り」タブ：ドラッグで並べ替える（番号 1〜9 は並べた順に振り直される）
+    func moveFavorites(from source: IndexSet, to destination: Int) {
+        // Array.move は SwiftUI のものなので、ここでは自分で並べ替える
+        let moving = source.map { favorites[$0] }
+        var rest = favorites
+        for i in source.sorted(by: >) { rest.remove(at: i) }
+        let insertAt = destination - source.filter { $0 < destination }.count
+        rest.insert(contentsOf: moving, at: insertAt)
+        favorites = rest
+    }
+
+    /// 設定の窓の ↑ ↓ のボタン。動かした先の番号を返す
+    @discardableResult
+    func moveFavorite(at index: Int, by offset: Int) -> Int {
+        let target = index + offset
+        guard favorites.indices.contains(index), favorites.indices.contains(target) else { return index }
+        favorites.swapAt(index, target)
+        return target
+    }
+
+    /// 設定の窓の − のボタン（フォルダは消さない。お気に入りから外すだけ）
+    func removeFavorite(at index: Int) {
+        guard favorites.indices.contains(index) else { return }
+        let name = favoriteName(at: index)
+        favorites.remove(at: index)
+        showToast(String(localized: "“\(name)” をお気に入りから外しました"))
+    }
+
+    /// 設定の窓で開くタブ（⭐ のメニューの「お気に入りを並べ替える…」から開くとき）
+    var settingsTab: SettingsTab = .appearance
+
+    /// 設定のシートを出しているか（⌘,）
+    var showSettings = false
 
     func favoriteTitle(at index: Int) -> String {
         let name = FileManager.default.displayName(atPath: favorites[index].path)

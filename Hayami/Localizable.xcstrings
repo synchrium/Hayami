@@ -1477,6 +1477,246 @@
           }
         }
       }
+    },
+    "見た目": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        }
+      }
+    },
+    "一覧": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
+          }
+        }
+      }
+    },
+    "その他": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        }
+      }
+    },
+    "画面の大きさ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen size"
+          }
+        }
+      }
+    },
+    "標準に戻す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        }
+      }
+    },
+    "詳細の欄・タイルの名前・パスバー・ステータスバーの文字が大きくなります（⌃⌘＋ ⌃⌘− ⌃⌘0）。上のツールバーは変わりません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Makes the text in the info panel, tile names, path bar and status bar bigger (⌃⌘+ ⌃⌘− ⌃⌘0). The toolbar at the top stays the same."
+          }
+        }
+      }
+    },
+    "詳細の欄を出す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the info panel"
+          }
+        }
+      }
+    },
+    "今すぐ確かめる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check now"
+          }
+        }
+      }
+    },
+    "画面を大きく": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bigger Screen Text"
+          }
+        }
+      }
+    },
+    "画面を小さく": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smaller Screen Text"
+          }
+        }
+      }
+    },
+    "画面を標準の大きさに": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default Screen Text Size"
+          }
+        }
+      }
+    },
+    "画面の大きさ %lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen size %lld%%"
+          }
+        }
+      }
+    },
+    "お気に入りを並べ替える…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reorder Favorites…"
+          }
+        }
+      }
+    },
+    "お気に入りはまだありません。フォルダを開いて ⌘D で追加できます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No favorites yet. Open a folder and press ⌘D to add it."
+          }
+        }
+      }
+    },
+    "上へ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Up"
+          }
+        }
+      }
+    },
+    "下へ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Down"
+          }
+        }
+      }
+    },
+    "お気に入りから外す（フォルダは消えません）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Favorites (the folder is not deleted)"
+          }
+        }
+      }
+    },
+    "ドラッグか ↑ ↓ で並べ替えると、番号（1〜9 で開く・⇧1〜9 で移す）も並んだ順になります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag or use ↑ ↓ to reorder. The numbers (1–9 to open, ⇧1–9 to move) follow the new order."
+          }
+        }
+      }
+    },
+    "キーの一覧": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard Shortcuts"
+          }
+        }
+      }
+    },
+    "絞り込む（例：コピー）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter (e.g. copy)"
+          }
+        }
+      }
+    },
+    "見つかりません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing found"
+          }
+        }
+      }
+    },
+    "Hayami のページ（GitHub）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hayami on GitHub"
+          }
+        }
+      }
+    },
+    "閉じる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "設定…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

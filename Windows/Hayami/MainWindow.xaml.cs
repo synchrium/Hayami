@@ -27,12 +27,14 @@ public partial class MainWindow : Window
         App.ApplyTheme(model.Theme); // 前回の外観
         SetActiveLook(true);
         DataContext = model;
+        ApplyUiScale();
         model.ScrollRequested += ScrollToSelected;
         Crop.SelectionChanged += UpdateCropHint;
         // 選び直したら、そのタイルが見えるところまでスクロール
         model.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(FolderModel.Selected))
+            if (e.PropertyName == nameof(FolderModel.UiScale)) ApplyUiScale();
+            else if (e.PropertyName == nameof(FolderModel.Selected))
             {
                 ScrollToSelected();
                 if (model.IsZoomed) LoadZoomImage();
@@ -683,6 +685,23 @@ public partial class MainWindow : Window
         if ((mods & ModifierKeys.Control) != 0)
         {
             var rest = mods & ~ModifierKeys.Control;
+            // Ctrl+Alt＋＋ − 0：画面の大きさ（詳細の欄・ツールバーなど。Mac 版の ⌃⌘＋ に当たる。JIS 配列の＋は Shift も付く）
+            if (rest is ModifierKeys.Alt or (ModifierKeys.Alt | ModifierKeys.Shift))
+            {
+                var done = true;
+                switch (key)
+                {
+                    case Key.OemPlus or Key.Add: model.StepUiScale(larger: true); break;
+                    case Key.OemMinus or Key.Subtract: model.StepUiScale(larger: false); break;
+                    case Key.D0 or Key.NumPad0: model.ResetUiScale(); break;
+                    default: done = false; break;
+                }
+                if (done)
+                {
+                    e.Handled = true;
+                    return;
+                }
+            }
             // Ctrl＋＋ − 0：拡大中は画像の倍率、一覧ではタイルの大きさ（JIS 配列の ; のキーも＋）
             if (rest is ModifierKeys.None or ModifierKeys.Shift)
             {
@@ -717,6 +736,8 @@ public partial class MainWindow : Window
                 case (Key.C, ModifierKeys.Alt): model.CopyFile(); break;
                 case (Key.C, ModifierKeys.Shift | ModifierKeys.Alt): model.CopyImageWithShadow(); break; // 影を付けてコピー
                 case (Key.A, ModifierKeys.None): model.SelectAll(); break;
+                case (Key.OemComma, ModifierKeys.None): OpenSettings(); break; // 設定（Mac 版の ⌘, と同じ）
+                case (Key.OemQuestion, ModifierKeys.None): OpenKeyHelp(); break; // キーの一覧（Mac 版の ⌘/ と同じ）
                 case (Key.Z, ModifierKeys.None): model.Undo(); break; // ごみ箱に入れた・移した・名前を変えたのを戻す
                 case (Key.N, ModifierKeys.Shift): NewFolder(); break; // 新しいフォルダ（エクスプローラーと同じ）
                 case (Key.D, ModifierKeys.None): model.ToggleFavorite(); break; // お気に入りに足す / 外す（ブラウザと同じ）
@@ -724,6 +745,13 @@ public partial class MainWindow : Window
                 case (Key.L, ModifierKeys.None) when model.IsZoomed: Rotate(clockwise: false); break;
                 default: return;
             }
+            e.Handled = true;
+            return;
+        }
+        // キーの一覧：F1・?（Shift+/）
+        if (!e.IsRepeat && ((key == Key.F1 && mods == ModifierKeys.None) || (key == Key.OemQuestion && mods == ModifierKeys.Shift)))
+        {
+            OpenKeyHelp();
             e.Handled = true;
             return;
         }
@@ -912,34 +940,35 @@ public partial class MainWindow : Window
         RowsView.Focus();
     }
 
-    /// <summary>外観のボタン：3 つから選ぶメニューを出す（いま選んでいるものに印）。下に新しい版の確かめ方も</summary>
-    private void Theme_Click(object sender, RoutedEventArgs e)
+    /// <summary>設定のボタン・Ctrl+,：設定の窓（外観・画面の大きさ・一覧・新しい版のお知らせ）</summary>
+    private void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings();
+
+    private void OpenSettings(int tab = 0)
     {
-        var menu = new ContextMenu
-        {
-            PlacementTarget = (UIElement)sender,
-            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
-        };
-        foreach (var (theme, title) in new[] { ("System", "システムに合わせる"), ("Light", "ライト"), ("Dark", "ダーク") })
-        {
-            var item = new MenuItem { Header = L.T(title), IsCheckable = true, IsChecked = model.Theme == theme };
-            item.Click += (_, _) => model.Theme = theme;
-            menu.Items.Add(item);
-        }
-        menu.Items.Add(new Separator());
-        var auto = new MenuItem { Header = L.T("新しい版を確かめる（1 日 1 回）"), IsCheckable = true, IsChecked = model.CheckUpdates };
-        auto.Click += (_, _) => model.CheckUpdates = auto.IsChecked;
-        menu.Items.Add(auto);
-        var now = new MenuItem { Header = L.T("今すぐ新しい版を確かめる") };
-        now.Click += async (_, _) =>
+        SettingsWindow.Show(this, model, tab, async () =>
         {
             if (await model.CheckForUpdate(force: true) is { } found) ShowUpdate(found);
             else MessageBox.Show(this, L.T("いまの版がいちばん新しい版です（または GitHub につながりませんでした）"), "Hayami");
-        };
-        menu.Items.Add(now);
-        menu.Closed += (_, _) => RowsView.Focus();
-        menu.IsOpen = true;
+        });
+        RowsView.Focus();
     }
+
+    /// <summary>? のボタン・F1・Ctrl+/・?：キーの一覧</summary>
+    private void KeyHelp_Click(object sender, RoutedEventArgs e) => OpenKeyHelp();
+
+    private void OpenKeyHelp()
+    {
+        KeyHelpWindow.Show(this, model);
+    }
+
+    /// <summary>画面の大きさ：ツールバー・ステータスバー・詳細の欄・お知らせをまとめて大きくする（画像とタイルはそれぞれの倍率のまま）</summary>
+    private void ApplyUiScale()
+    {
+        var s = model.UiScale;
+        Transform t = Math.Abs(s - 1) < 0.001 ? Transform.Identity : new ScaleTransform(s, s);
+        foreach (var el in new FrameworkElement[] { TopBar, StatusBar, InfoPanel, UpdateBar, ToastBox, CropHint }) el.LayoutTransform = t;
+    }
+
     private void OpenMap_Click(object sender, RoutedEventArgs e) => model.OpenMap();
 
     /// <summary>お気に入りのボタン：足す / 外すと、お気に入りのフォルダの一覧（1〜9 の番号つき）</summary>
@@ -989,6 +1018,10 @@ public partial class MainWindow : Window
                 move.Items.Add(sub);
             }
             menu.Items.Add(move);
+            menu.Items.Add(new Separator());
+            var reorder = new MenuItem { Header = L.T("お気に入りを並べ替える…") };
+            reorder.Click += (_, _) => OpenSettings(SettingsWindow.FavoritesTab);
+            menu.Items.Add(reorder);
         }
         menu.Closed += (_, _) => RowsView.Focus();
         menu.IsOpen = true;

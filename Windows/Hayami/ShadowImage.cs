@@ -124,8 +124,10 @@ public static class ShadowImage
         var blur = 30 * scale;
         var offsetY = 12 * scale;
         var radius = 8 * scale; // Windows 11 の窓の角くらい
+        // 影は下へずれるので、上の余白は少なくてよい（ぼかしの広がり − ずらした分）。左右・下は今までどおり
         var pad = Math.Ceiling(blur + offsetY + 4);
-        var body = new Rect(pad, pad, w, h);
+        var top = Math.Ceiling(blur - offsetY + 4);
+        var body = new Rect(pad, top, w, h);
 
         // 影：同じ形の黒い角丸をぼかして、少し下にずらす
         var shadow = new DrawingVisual
@@ -136,7 +138,7 @@ public static class ShadowImage
         {
             var brush = new SolidColorBrush(Color.FromArgb(115, 0, 0, 0)); // 45%
             brush.Freeze();
-            dc.DrawRoundedRectangle(brush, null, new Rect(pad, pad + offsetY, w, h), radius, radius);
+            dc.DrawRoundedRectangle(brush, null, new Rect(pad, top + offsetY, w, h), radius, radius);
         }
 
         // 本体：角を丸めて切り抜き、縁にうっすら線（白い画面のスクショでも形がわかるように。Mac の窓の縁と同じ考え方）
@@ -148,13 +150,13 @@ public static class ShadowImage
             dc.Pop();
             var edge = new Pen(new SolidColorBrush(Color.FromArgb(40, 0, 0, 0)), 1);
             edge.Freeze();
-            dc.DrawRoundedRectangle(null, edge, new Rect(pad + 0.5, pad + 0.5, w - 1, h - 1), radius, radius);
+            dc.DrawRoundedRectangle(null, edge, new Rect(pad + 0.5, top + 0.5, w - 1, h - 1), radius, radius);
         }
 
         var root = new ContainerVisual();
         root.Children.Add(shadow);
         root.Children.Add(front);
-        var bitmap = new RenderTargetBitmap((int)(w + pad * 2), (int)(h + pad * 2), 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap((int)(w + pad * 2), (int)(h + top + pad), 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(root);
         bitmap.Freeze();
         return bitmap;

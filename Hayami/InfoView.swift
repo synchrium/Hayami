@@ -24,14 +24,14 @@ struct InfoView: View {
                         ForEach(info.sections) { section in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(section.title)
-                                    .font(.headline)
+                                    .uiFont(.headline)
                                 ForEach(section.rows) { row in
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(row.label)
-                                            .font(.caption)
+                                            .uiFont(.caption)
                                             .foregroundStyle(.secondary)
                                         Text(row.value)
-                                            .font(.callout)
+                                            .uiFont(.callout)
                                             .textSelection(.enabled)
                                     }
                                 }
@@ -53,6 +53,7 @@ struct InfoView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
+                    .uiFont(.body)   // マップ・Finder のボタンも画面の大きさに合わせる
                 }
             } else if item == nil {
                 ContentUnavailableView("画像を選んでください", systemImage: "info.circle")

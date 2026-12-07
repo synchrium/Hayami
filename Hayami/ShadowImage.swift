@@ -105,14 +105,16 @@ nonisolated enum ShadowImage {
         let blur = 30 * scale
         let offsetY = 12 * scale
         let radius = 8 * scale
+        // 影は下へずれるので、上の余白は少なくてよい（ぼかしの広がり − ずらした分）。左右・下は今までどおり
         let pad = ceil(blur + offsetY + 4)
-        let width = Int(w + pad * 2), height = Int(h + pad * 2)
+        let top = ceil(blur - offsetY + 4)
+        let width = Int(w + pad * 2), height = Int(h + top + pad)
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
         ctx.interpolationQuality = .high
-        // Core Graphics は下が 0。本体は上下の余白の真ん中に置き、影だけを下へずらす
+        // Core Graphics は下が 0。本体の下に pad、上に top の余白を取り、影だけを下へずらす
         let body = CGRect(x: pad, y: pad, width: w, height: h)
         let path = CGPath(roundedRect: body, cornerWidth: radius, cornerHeight: radius, transform: nil)
 
