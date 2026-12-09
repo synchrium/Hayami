@@ -40,7 +40,9 @@ struct HayamiApp: App {
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                     .disabled(model.folder == nil)
                 // Windows のエクスプローラーと同じ F2（Return は拡大のまま）
-                Button("名前を変更…") { model.rename() }
+                Button("名前を変更…") {
+                    if let markup = model.markup { markup.view?.editText() } else { model.rename() }
+                }
                     .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), modifiers: [])
                     .disabled(model.selectedItem == nil)
                 Divider()
@@ -51,9 +53,12 @@ struct HayamiApp: App {
             }
             // 「取り消す」は、ゴミ箱に入れた・フォルダへ移したのを戻すだけ
             CommandGroup(replacing: .undoRedo) {
-                Button(model.undoTitle) { model.undo() }
+                Button(model.markup == nil ? model.undoTitle : String(localized: "取り消す")) { model.undo() }
                     .keyboardShortcut("z")
-                    .disabled(!model.canUndo)
+                    .disabled(!model.canUndo && model.markup == nil)
+                Button("やり直す") { model.markup?.redo() }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+                    .disabled(model.markup == nil)
             }
             // 「編集」のコピーを、Hayami の 3 つのコピーに置き換える（キーは Finder に合わせる）
             // ただし、文字を書いている最中（名前の変更など）は、⌘X・⌘C・⌘V・⌘A を文字の欄に渡す
@@ -76,12 +81,12 @@ struct HayamiApp: App {
                 Button("影を付けて保存") { model.saveWithShadow() }
                     .disabled(model.selectedItem?.isFolder ?? true)
                 // トリミング（拡大表示で T）中だけ：切り取った分を保存
-                Button("切り取って保存") { model.saveCrop(shadow: false) }
+                Button(model.markup == nil ? "切り取って保存" : "書き込みを保存") { model.saveCrop(shadow: false) }
                     .keyboardShortcut("s")
-                    .disabled(!(model.isZoomed && model.zoomState.cropping))
+                    .disabled(!(model.markup != nil || (model.isZoomed && model.zoomState.cropping)))
                 Button("切り取って影を付けて保存") { model.saveCrop(shadow: true) }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
-                    .disabled(!(model.isZoomed && model.zoomState.cropping))
+                    .disabled(!(model.markup != nil || (model.isZoomed && model.zoomState.cropping)))
                 Button("貼り付け") { _ = textEditing(#selector(NSText.paste(_:))) }
                     .keyboardShortcut("v")
                 Divider()
@@ -104,18 +109,23 @@ struct HayamiApp: App {
                 Divider()
                 // 一覧ではタイルの大きさ、拡大中は画像の倍率（プレビューと同じ ⌘＋ ⌘− ⌘0 ⌘9）
                 Button(model.isZoomed ? "拡大する" : "タイルを大きく") {
-                    if model.isZoomed { model.zoomState.zoomIn() } else { model.stepTileSize(larger: true) }
+                    if let markup = model.markup { markup.view?.zoom(by: 1.25) }
+                    else if model.isZoomed { model.zoomState.zoomIn() } else { model.stepTileSize(larger: true) }
                 }
                 .keyboardShortcut("+")
                 Button(model.isZoomed ? "縮小する" : "タイルを小さく") {
-                    if model.isZoomed { model.zoomState.zoomOut() } else { model.stepTileSize(larger: false) }
+                    if let markup = model.markup { markup.view?.zoom(by: 1 / 1.25) }
+                    else if model.isZoomed { model.zoomState.zoomOut() } else { model.stepTileSize(larger: false) }
                 }
                 .keyboardShortcut("-")
                 Button(model.isZoomed ? "実際のサイズ" : "タイルを標準の大きさに") {
-                    if model.isZoomed { model.zoomState.actualSize() } else { model.resetTileSize() }
+                    if let markup = model.markup { markup.view?.actualSize() }
+                    else if model.isZoomed { model.zoomState.actualSize() } else { model.resetTileSize() }
                 }
                 .keyboardShortcut("0")
-                Button("窓に合わせる") { model.zoomState.fitToWindow() }
+                Button("窓に合わせる") {
+                    if let markup = model.markup { markup.view?.fitToWindow() } else { model.zoomState.fitToWindow() }
+                }
                     .keyboardShortcut("9")
                     .disabled(!model.isZoomed)
                 Divider()
@@ -132,9 +142,10 @@ struct HayamiApp: App {
                     if model.isZoomed { model.zoomState.rotate(clockwise: true) } else { model.reload() }
                 }
                 .keyboardShortcut("r")
+                .disabled(model.markup != nil)
                 Button("左に回転") { model.zoomState.rotate(clockwise: false) }
                     .keyboardShortcut("l")
-                    .disabled(!model.isZoomed)
+                    .disabled(!model.isZoomed || model.markup != nil)
             }
             // ヘルプメニュー（macOS の検索欄の下に）
             CommandGroup(replacing: .help) {

@@ -197,6 +197,31 @@ public static class L
         ["ライト"] = "Light",
         ["ダーク"] = "Dark",
         ["上のフォルダへ（Backspace・Alt＋↑）"] = "Up to the enclosing folder (Backspace, Alt+↑)",
+
+        // 書き込み
+        ["書き込み"] = "Mark Up",
+        ["① 番号"] = "① Number",
+        ["□ 四角"] = "□ Box",
+        ["○ 丸"] = "○ Oval",
+        ["↗ 矢印"] = "↗ Arrow",
+        ["あ 文字"] = "A Text",
+        ["文字"] = "Text",
+        ["小"] = "S",
+        ["中"] = "M",
+        ["大"] = "L",
+        ["番号を詰める"] = "Renumber",
+        ["次は"] = "Next",
+        ["実線"] = "Solid",
+        ["点線"] = "Dashed",
+        ["書き込みあり（大きく表示して E で直せます）"] = "Has markup (open it large and press E to edit)",
+        ["ふち"] = "Outline",
+        ["コピー"] = "Copy",
+        ["終わる"] = "Done",
+        ["Esc（直していれば保存）"] = "Esc (saves your changes)",
+        ["Enter で決定・Shift+Enter で改行"] = "Enter to confirm, Shift+Enter for a new line",
+        ["保存しました：{0}"] = "Saved: {0}",
+        ["元のフォルダーに保存できなかったので、こちらに保存しました：\n{0}"] = "Couldn’t save next to the original, so it was saved here:\n{0}",
+        ["書き込みを保存できませんでした。"] = "Couldn’t save your markup.",
     };
 }
 

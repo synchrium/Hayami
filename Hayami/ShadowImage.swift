@@ -24,11 +24,28 @@ nonisolated enum ShadowImage {
 
     /// 影を付けてクリップボードへ。もう影が付いているものはそのままコピーする
     static func copy(_ url: URL) -> Result {
+        if let marked = fromMarkup(url) { return copyImage(marked, shadow: false) ? .done : .failed }
         guard let image = ImageLoader.orientedImage(at: url) else { return .failed }
         if hasTransparentCorners(image) {
             return Clipboard.copyImage(url) ? .alreadyShadowed : .failed
         }
         return copyImage(image, shadow: true) ? .done : .failed
+    }
+
+    /// 書き込みのあるファイル（.hayami.png）は、広げた余白ごとではなく、元の画像だけに影を付けて、書き込みを重ね直す。
+    /// 書き込みのないふつうの画像なら nil
+    private static func fromMarkup(_ url: URL) -> CGImage? {
+        guard let own = HayamiPNG.read(contentsOf: url),
+              let source = CGImageSourceCreateWithData(own.original as CFData, nil),
+              let original = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { return nil }
+        return MarkPainter.compose(original, own.doc, shadow: true)
+    }
+
+    /// 影を付けた画像の中で、元の画像の左上が来る場所
+    static func offset(width: Int, height: Int) -> CGPoint {
+        let scale = min(max(CGFloat(min(width, height)) / 600, 1), 2)
+        return CGPoint(x: ceil(30 * scale + 12 * scale + 4), y: ceil(30 * scale - 12 * scale + 4))
     }
 
     /// 手元の画像（トリミングしたものなど）をクリップボードへ。shadow なら影を付けて
@@ -75,9 +92,13 @@ nonisolated enum ShadowImage {
 
     /// 影を付けて、同じフォルダに「名前_shadow.png」として保存（同じ名前があれば「名前_shadow (2).png」）。上書きはしない
     static func save(_ url: URL) -> (result: Result, saved: URL?) {
-        guard let image = ImageLoader.orientedImage(at: url) else { return (.failed, nil) }
-        if hasTransparentCorners(image) { return (.alreadyShadowed, nil) }
-        guard let shadowed = render(image), let png = pngData(shadowed) else { return (.failed, nil) }
+        var shadowed = fromMarkup(url)
+        if shadowed == nil {
+            guard let image = ImageLoader.orientedImage(at: url) else { return (.failed, nil) }
+            if hasTransparentCorners(image) { return (.alreadyShadowed, nil) }
+            shadowed = render(image)
+        }
+        guard let shadowed, let png = pngData(shadowed) else { return (.failed, nil) }
         let dest = freeName(url, suffix: "_shadow")
         // withoutOverwriting：その間に同じ名前ができていたら失敗にする
         guard (try? png.write(to: dest, options: .withoutOverwriting)) != nil else { return (.failed, nil) }

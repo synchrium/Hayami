@@ -475,7 +475,7 @@ public sealed class FolderModel : ObservableObject
         if (anchor != null) anchor = byPath.GetValueOrDefault(anchor.Item.Path);
 
         // 増えた画像（フォルダは選ばない。撮ったスクショだけ）
-        var added = selectNew
+        var added = selectNew && !IsEditing // 書き込み中は、増えた画像へ移らない
             ? Images.Where(t => !before.Contains(t.Item.Path)).MaxBy(t => t.Item.Modified)
             : null;
         if (added != null)
@@ -497,6 +497,20 @@ public sealed class FolderModel : ObservableObject
     }
 
     public void Select(TileViewModel? tile) => Selected = tile;
+
+    /// <summary>書き込み中</summary>
+    public bool IsEditing { get; set; }
+
+    /// <summary>読み直して、そのファイルを選ぶ（保存した書き込みを表示する）</summary>
+    public void ShowFile(string path)
+    {
+        Reload();
+        if (tiles.FirstOrDefault(t => string.Equals(t.Item.Path, path, StringComparison.OrdinalIgnoreCase)) is { } tile)
+        {
+            Selected = tile;
+            ScrollRequested?.Invoke();
+        }
+    }
 
     public void ClearSelection() => Selected = null;
 

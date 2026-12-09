@@ -20,6 +20,9 @@ public partial class App : Application
 
     public App()
     {
+        // 2 つ目の起動なら、先に開いている窓を手前に出して、何も作らずに終わる
+        if (!SingleInstance.Claim(this)) Environment.Exit(0);
+
         // 画面の操作で思わぬ問題が起きたら、理由を記録して知らせ、アプリは閉じずに続ける（見るだけのアプリなので）
         DispatcherUnhandledException += (_, e) =>
         {

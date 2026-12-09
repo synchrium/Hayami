@@ -16,6 +16,11 @@ final class DragSource: NSObject, NSDraggingSource {
     /// ⌘ を押しながらドラッグを始めたか
     private var moveMode = false
 
+    /// ドラッグに載せた写し → 元の場所（Hayami の中で移すときは元のファイルを）
+    private var copies: [String: URL] = [:]
+
+    func originals(_ urls: [URL]) -> [URL] { urls.map { copies[$0.standardizedFileURL.path] ?? $0 } }
+
     /// ほかのアプリへはふだん「コピー」（Finder の同じディスクでも移動にしない。元の画像を残すため）。
     /// ⌘ を押しながらドラッグを始めたときだけ「移動」（Finder の ⌘ ドラッグと同じ）。
     /// macOS はこれを窓を出たときに 1 回だけ聞くので、ドラッグの途中で ⌘ を押しても切り替わらない
@@ -23,7 +28,8 @@ final class DragSource: NSObject, NSDraggingSource {
                          sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         // Hayami の中（フォルダのタイルへ）は移動
         guard context == .outsideApplication else { return .move }
-        return moveMode || NSEvent.modifierFlags.contains(.command) ? [.move, .generic] : .copy
+        // 写しを載せているときは、移動にしない（写しだけが移ってしまう）
+        return moveMode || (copies.isEmpty && NSEvent.modifierFlags.contains(.command)) ? [.move, .generic] : .copy
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint,
@@ -41,8 +47,20 @@ final class DragSource: NSObject, NSDraggingSource {
         moveMode = NSEvent.modifierFlags.contains(.command)
 
         let point = view.convert(event.locationInWindow, from: nil)
+        // ほかのアプリへコピーするときは、書き込みの中身（元の画像など）を外した写しを渡す
+        copies = [:]
+        var outside = urls
+        if !moveMode {
+            for (i, url) in urls.enumerated() {
+                guard let shared = HayamiPNG.forSharing(url) else { isDragging = false; return }
+                if shared != url {
+                    outside[i] = shared
+                    copies[shared.standardizedFileURL.path] = url
+                }
+            }
+        }
         let items = urls.enumerated().map { index, url -> NSDraggingItem in
-            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+            let item = NSDraggingItem(pasteboardWriter: outside[index] as NSURL)
             let image = images[index] ?? NSWorkspace.shared.icon(forFile: url.path)
             let size = Self.fitted(image.size, within: 120)
             // 重ねて見せる（たくさんあっても 5 枚ぶんまでずらす）

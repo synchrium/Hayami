@@ -90,6 +90,8 @@ final class FolderModel {
     /// いま見ている 1 枚（拡大・詳細・矢印の起点）。ふつうに選び直すと、選んでいる全部もこの 1 枚になる
     var selection: ImageItem.ID? {
         didSet {
+            // 別の画像へ移ったら、書き込みは保存して終わる
+            if let markup, selection != markup.url { endMarkup() }
             if selection != oldValue { loadSummary() }
             guard !keepMarks else { return }
             marked = selection.map { [$0] } ?? []
@@ -126,7 +128,12 @@ final class FolderModel {
     func resetTileSize() { tileSize = 180 }
 
     /// 拡大表示しているか（TUI 版の Enter）
-    var isZoomed = false
+    var isZoomed = false {
+        didSet { if !isZoomed { endMarkup() } }
+    }
+
+    /// 書き込み中（拡大表示で E）
+    private(set) var markup: MarkupSession?
 
     /// 拡大の倍率と回転（メニューの ⌘R ⌘L からも回せるよう、ここに持つ）
     let zoomState = ZoomState()
@@ -186,6 +193,10 @@ final class FolderModel {
     private static let lastFolderKey = "lastFolder"
 
     init() {
+        // 終了するときも、書き込みは保存する
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.endMarkup() }
+        }
         // 前回のフォルダ → なければ macOS のスクリーンショットの保存先
         if let path = UserDefaults.standard.string(forKey: Self.lastFolderKey),
            FileManager.default.fileExists(atPath: path) {
@@ -274,7 +285,7 @@ final class FolderModel {
             errorMessage = error.localizedDescription
         }
         // 増えた画像（フォルダは選ばない。撮ったスクショだけ）
-        if selectNew, let newest = images.filter({ !before.contains($0.id) }).max(by: { $0.modified < $1.modified }) {
+        if selectNew, markup == nil, let newest = images.filter({ !before.contains($0.id) }).max(by: { $0.modified < $1.modified }) {
             selection = newest.id
             return
         }
@@ -534,6 +545,7 @@ final class FolderModel {
     }
 
     func selectAll() {
+        guard markup == nil else { return }
         keepMarks = true
         defer { keepMarks = false }
         marked = Set(items.map(\.id))
@@ -604,6 +616,7 @@ final class FolderModel {
 
     /// 画像そのものは、受け取れるアプリが少ないので 1 枚だけ（右クリックした画像か、いま見ている 1 枚）
     func copyImage(_ item: ImageItem? = nil) {
+        if item == nil, markup != nil { copyMarkup(shadow: false); return }
         // トリミング中の ⌘C は、切り取った分を
         if item == nil, isZoomed, zoomState.cropping { copyCrop(shadow: false); return }
         guard let item = item ?? selectedItem, !item.isFolder else { return }
@@ -616,6 +629,7 @@ final class FolderModel {
 
     /// 影を付けてコピー（画像そのものと同じく 1 枚だけ）。⇧⌘4 の範囲のスクショにも Mac の窓のような影
     func copyImageWithShadow(_ item: ImageItem? = nil) {
+        if item == nil, markup != nil { copyMarkup(shadow: true); return }
         // トリミング中の ⌃⌘C は、切り取った分に影を付けて
         if item == nil, isZoomed, zoomState.cropping { copyCrop(shadow: true); return }
         guard let item = item ?? selectedItem, !item.isFolder else { return }
@@ -682,6 +696,7 @@ final class FolderModel {
 
     /// 切り取って保存（「名前_crop.png」、shadow なら影も付けて「名前_crop_shadow.png」）。枠はそのまま
     func saveCrop(shadow: Bool) {
+        if markup != nil { saveMarkup(shadow: shadow); return }
         guard let item = selectedItem, let image = croppedImage(),
               let out = shadow ? ShadowImage.render(image) : image,
               let saved = ShadowImage.saveNew(out, original: item.url, suffix: shadow ? "_crop_shadow" : "_crop")
@@ -695,7 +710,10 @@ final class FolderModel {
     func copyFile(_ item: ImageItem? = nil) {
         let targets = targets(item)
         guard !targets.isEmpty else { return }
-        Clipboard.copyFiles(targets.map(\.url))
+        guard Clipboard.copyFiles(targets.map(\.url)) else {
+            showToast(String(localized: "コピーできませんでした"))
+            return
+        }
         showToast(targets.count == 1 ? String(localized: "ファイルをコピーしました")
                                      : String(localized: "ファイルを \(targets.count) 個コピーしました"))
     }
@@ -706,6 +724,58 @@ final class FolderModel {
         Clipboard.copyPaths(targets.map(\.url))
         showToast(targets.count == 1 ? String(localized: "パスをコピーしました")
                                      : String(localized: "パスを \(targets.count) 個コピーしました"))
+    }
+
+    // MARK: - 書き込み（元のファイルは変えない。横の「名前.hayami.png」に残す）
+
+    func startMarkup() {
+        guard isZoomed, markup == nil, let item = selectedItem, !item.isFolder else { return }
+        zoomState.endCrop()
+        guard let session = MarkupSession(url: item.url, rotation: zoomState.rotation) else {
+            showToast(String(localized: "画像を開けません"))
+            return
+        }
+        markup = session
+    }
+
+    /// 書き込みを終える。直していれば保存する。showSaved なら、保存した画像を表示する
+    func endMarkup(showSaved: Bool = false) {
+        guard let session = markup else { return }
+        markup = nil
+        if session.dirty {
+            if session.save() {
+                showToast(String(localized: "保存しました：\(session.target.lastPathComponent)"))
+            } else {
+                let alert = NSAlert()
+                alert.messageText = session.saveToPictures()
+                    ? String(localized: "元のフォルダに保存できなかったので、こちらに保存しました：\(session.target.path)")
+                    : String(localized: "書き込みを保存できませんでした。")
+                alert.runModal()
+            }
+        }
+        zoomState.reset() // 保存した絵はもう回っているので、見るだけの回転は戻す
+        if showSaved, FileManager.default.fileExists(atPath: session.target.path) {
+            reload()
+            if let item = items.first(where: { $0.url.lastPathComponent == session.target.lastPathComponent }) {
+                selection = item.id
+            }
+        }
+    }
+
+    func copyMarkup(shadow: Bool) {
+        guard let image = markup?.composed(shadow: shadow), ShadowImage.copyImage(image, shadow: false) else {
+            showToast(String(localized: "コピーできませんでした"))
+            return
+        }
+        showToast(shadow ? String(localized: "影を付けてコピーしました") : String(localized: "画像をコピーしました"))
+    }
+
+    private func saveMarkup(shadow: Bool) {
+        guard let markup, markup.save(shadow: shadow) else {
+            showToast(String(localized: "保存できませんでした"))
+            return
+        }
+        showToast(String(localized: "保存しました：\(markup.target.lastPathComponent)"))
     }
 
     // MARK: - ゴミ箱
@@ -730,12 +800,13 @@ final class FolderModel {
     }
 
     /// ゴミ箱に入れられるものがあるか（フォルダは入れない）
-    var canTrash: Bool { targets().contains { !$0.isFolder } }
+    var canTrash: Bool { markup == nil && targets().contains { !$0.isFolder } }
 
     /// 選んでいる画像をゴミ箱に入れる（⌘⌫）。Finder と同じく確かめずに入れる（⌘Z やゴミ箱から戻せるため）。
     /// フォルダは入れない（中身ごとうっかり消さないように）。
     /// ゴミ箱のない場所（ネットワークのフォルダなど）では、すぐに消してよいかを必ず聞く
     func moveToTrash(_ item: ImageItem? = nil) {
+        guard markup == nil else { return } // 書き込み中の画像は捨てない
         let targets = targets(item).filter { !$0.isFolder }
         guard !targets.isEmpty else { return }
         let wasZoomed = isZoomed
@@ -782,6 +853,7 @@ final class FolderModel {
 
     /// 最後にしたこと（ゴミ箱に入れた・フォルダへ移した）を元に戻す（⌘Z）
     func undo() {
+        if let markup { markup.undo(); return }
         guard let action = lastAction else { return }
         lastAction = nil
         let entries: [(from: URL, to: URL)]
@@ -829,6 +901,7 @@ final class FolderModel {
 
     /// いまのフォルダの中に新しいフォルダを作る（⇧⌘N）。名前を聞いて、作ったら選ぶ
     func newFolder() {
+        guard markup == nil else { return }
         guard let folder else { return }
         let alert = NSAlert()
         alert.messageText = String(localized: "新規フォルダ")
@@ -861,6 +934,7 @@ final class FolderModel {
 
     /// 名前を変える（F2・右クリック）。拡張子より前だけを選んだ状態で聞く（Finder と同じく、そのまま打てば拡張子は残る）
     func rename(_ item: ImageItem? = nil) {
+        guard markup == nil else { return }
         guard let item = item ?? selectedItem else { return }
         let old = item.url.lastPathComponent
         let alert = NSAlert()
@@ -964,6 +1038,19 @@ final class FolderModel {
         NSWorkspace.shared.activateFileViewerSelecting(targets.map(\.url))
     }
 
+    /// 切り取り・コピー・ペースト・すべてを選択・取り消すの、macOS の標準のメニュー
+    private static func standardEditMenu() -> NSMenuItem {
+        let menu = NSMenu(title: String(localized: "文字の編集"))
+        menu.addItem(withTitle: String(localized: "取り消す"), action: Selector(("undo:")), keyEquivalent: "z")
+        menu.addItem(withTitle: String(localized: "切り取り"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        menu.addItem(withTitle: String(localized: "コピー"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        menu.addItem(withTitle: String(localized: "貼り付け"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        menu.addItem(withTitle: String(localized: "すべてを選択"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let item = NSMenuItem()
+        item.submenu = menu
+        return item
+    }
+
     /// フォルダを選ぶ画面を出す
     func chooseFolder() {
         let panel = NSOpenPanel()
@@ -972,7 +1059,13 @@ final class FolderModel {
         panel.allowsMultipleSelection = false
         panel.directoryURL = folder
         panel.prompt = String(localized: "開く")
-        if panel.runModal() == .OK, let url = panel.url {
+        // この画面（⌘⇧G の欄も）は macOS が別に描いていて、メニューに標準の「ペースト」などが
+        // ないと ⌘V を受け付けない。Hayami の「編集」は画像のコピーに置き換えているので、開いている間だけ足す
+        let editing = Self.standardEditMenu()
+        NSApp.mainMenu?.insertItem(editing, at: 1)
+        let response = panel.runModal()
+        NSApp.mainMenu?.removeItem(editing)
+        if response == .OK, let url = panel.url {
             open(url)
         }
     }

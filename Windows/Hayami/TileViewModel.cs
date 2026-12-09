@@ -39,6 +39,25 @@ public sealed class TileViewModel(ImageItem item, double side) : ObservableObjec
     /// <summary>画像をドラッグして重ねているフォルダのタイル（枠を出す）</summary>
     public bool IsDropTarget { get => isDropTarget; set => Set(ref isDropTarget, value); }
 
+    private bool hasMarks;
+    /// <summary>書き込みを直せる画像（.hayami.png の中身がある）。名前ではなく中身で見分ける</summary>
+    public bool HasMarks { get => hasMarks; private set => Set(ref hasMarks, value); }
+
+    private bool marksChecked;
+
+    /// <summary>初めて画面に出たときに、裏で見出しだけを読む（上書きされた画像は新しいタイルになる）</summary>
+    private async void CheckMarks()
+    {
+        if (marksChecked || IsFolder || !Item.Path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) return;
+        marksChecked = true;
+        var path = Item.Path;
+        HasMarks = await Task.Run(() =>
+        {
+            try { return HayamiPng.HasData(path); }
+            catch { return false; }
+        });
+    }
+
     private BitmapSource? thumbnail;
     public BitmapSource? Thumbnail { get => thumbnail; private set => Set(ref thumbnail, value); }
 
@@ -55,6 +74,7 @@ public sealed class TileViewModel(ImageItem item, double side) : ObservableObjec
     {
         attached++;
         RequestIfNeeded();
+        CheckMarks();
     }
 
     /// <summary>タイルが画面から消えた。見えなくなったら縮小画像を手放す</summary>

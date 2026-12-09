@@ -63,7 +63,10 @@ public static class ClipboardCopy
     public static bool CopyFiles(IEnumerable<string> paths)
     {
         var list = new StringCollection();
-        list.AddRange(paths.ToArray());
+        // Hayami の書き込みは、元の画像などを外した写しを渡す
+        var shared = paths.Select(HayamiPng.ForSharing).ToList();
+        if (shared.Any(p => p == null)) return false;
+        list.AddRange(shared.OfType<string>().ToArray());
         var data = new DataObject();
         data.SetFileDropList(list);
         // 貼ったときに「移動」ではなく「コピー」になるように（エクスプローラーと同じ 5 ＝ コピー＋リンク）
@@ -101,7 +104,7 @@ public static class ClipboardCopy
     private static byte[] PngBytes(string path, BitmapSource image)
     {
         if (string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
-            return File.ReadAllBytes(path);
+            return HayamiPng.Strip(File.ReadAllBytes(path));
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(image));
         using var stream = new MemoryStream();
@@ -112,11 +115,13 @@ public static class ClipboardCopy
     /// <summary>元の大きさの画像。スマホの写真などは EXIF の向きに合わせて回す</summary>
     public static BitmapSource? LoadOriented(string path)
     {
-        BitmapFrame frame;
-        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        {
-            frame = BitmapFrame.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-        }
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return LoadOriented(stream);
+    }
+
+    public static BitmapSource? LoadOriented(Stream stream)
+    {
+        var frame = BitmapFrame.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
         BitmapSource image = frame;
         var angle = Orientation(frame) switch
         {

@@ -53,6 +53,15 @@ On both, the single keys `y` (image), `Y` (file), and `c` (path) work too.
   or **⇧Return / Shift+Enter** to copy with a shadow. To keep it as a file, press **⌘S / Ctrl+S** (`name_crop.png`),
   or **⇧⌘S / Ctrl+Shift+S** to add a shadow too (`name_crop_shadow.png`). The frame stays after copying or saving, so you can adjust and go again.
   The original image is never changed. Handy for manuals and documents (since v0.5)
+- **Mark up** — while zoomed, press **E** to add numbers, boxes, ovals, arrows and text. Numbers count up by themselves (123, ABC or abc).
+  Eight colors, dashed lines and a white outline. Press **Return / Enter** to copy and paste right away (**⇧Return / Shift+Enter** adds a shadow).
+  The original is not changed; your work is saved as `name.hayami.png`. Images with a **pen badge** in the grid **can be edited again any time**, on Mac or Windows (since v0.7)
+
+  <img src="docs/images/hayami-markup-ja.png" width="640" alt="Adding numbers, a box, an arrow and text (Japanese UI)">
+  <img src="docs/images/hayami-markup-list-ja.png" width="640" alt="A marked-up image shows a pen badge in the grid (Japanese UI)">
+
+  > `name.hayami.png` also **contains the image from before your markup**, so that you can edit it later. To share it, copy or drag it from Hayami
+  > (only the marked-up picture is passed on). Sending the file itself from Finder / Explorer also sends the original.
 - **Select several** — ⌘/Ctrl-click, ⇧-click, ⇧ + arrow keys, or Select All. File and path copies include everything you selected
 - **Drag to other apps** — drag one or many tiles. Dragging **copies** by default, so the original stays where it is.
   To **move** instead, hold ⌘ (Mac) or Shift (Windows) *before* you start dragging
@@ -204,6 +213,7 @@ Keys without ⌘ / Ctrl are the same on the Mac and on Windows.
 | `s` / `S` | Next / previous sort order | Next / previous sort order |
 | `r` | Reload | Rotate right (`R` rotates left) |
 | `t` | | Crop (press again or Esc to stop) |
+| `e` | | Mark up (Esc to finish) |
 | `z` / `Z` | Bigger / smaller tiles | |
 | `+` / `-` | | Zoom in / out |
 | `0` / `f` | | Actual size / fit to window |
@@ -218,6 +228,9 @@ Keys with ⌘ / Ctrl:
 | Copy with a shadow | ⌃⌘C | Ctrl+Shift+Alt+C |
 | Copy the crop / copy it with a shadow (while cropping) | Return / ⇧Return (also ⌘C / ⌃⌘C) | Enter / Shift+Enter (also Ctrl+C / Ctrl+Shift+Alt+C) |
 | Save the crop / save it with a shadow (while cropping) | ⌘S / ⇧⌘S | Ctrl+S / Ctrl+Shift+S |
+| Copy the marked-up image / with a shadow (while marking up) | Return / ⇧Return | Enter / Shift+Enter |
+| Save / save with a shadow (while marking up) | ⌘S / ⇧⌘S | Ctrl+S / Ctrl+Shift+S |
+| Undo / redo (while marking up) | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Y |
 | Select all | ⌘A | Ctrl+A |
 | Bigger / smaller / default tiles (zoom level while zoomed) | ⌘+ / ⌘− / ⌘0, pinch, ⌘ + scroll | Ctrl++ / Ctrl+− / Ctrl+0, Ctrl + mouse wheel |
 | Zoom to fit (while zoomed) | ⌘9 | `f` |

@@ -32,6 +32,8 @@ public static class ShadowImage
     {
         try
         {
+            if (FromMarkup(path) is { } marked)
+                return CopyTransparent(marked) ? ShadowResult.Done : ShadowResult.Failed;
             var image = ClipboardCopy.LoadOriented(path);
             if (image == null) return ShadowResult.Failed;
             if (HasTransparentCorners(image))
@@ -44,17 +46,41 @@ public static class ShadowImage
         }
     }
 
+    /// <summary>
+    /// 書き込みのあるファイル（.hayami.png）は、広げた余白ごとではなく、元の画像だけに影を付けて、書き込みを重ね直す。
+    /// 書き込みのないふつうの画像なら null
+    /// </summary>
+    private static BitmapSource? FromMarkup(string path)
+    {
+        if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) return null;
+        if (HayamiPng.Read(File.ReadAllBytes(path)) is not { } own) return null;
+        var original = ClipboardCopy.LoadOriented(new MemoryStream(own.Original));
+        return original == null ? null : MarkPainter.Compose(original, own.Doc, shadow: true);
+    }
+
     /// <summary>手元の画像（トリミングしたものなど）に影を付けてクリップボードへ</summary>
     public static bool CopyBitmap(BitmapSource image)
     {
         try
         {
-            var shadowed = Render(image);
+            return CopyTransparent(Render(image));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>まわりが透明な画像をクリップボードへ</summary>
+    public static bool CopyTransparent(BitmapSource image)
+    {
+        try
+        {
             var data = new DataObject();
             // ペイントなど透明を扱えないアプリはビットマップを読むので、そちらは白い背景で埋める（黒くならないように）。
             // ブラウザ・Office・Teams などは PNG を読むので、透明のまま貼れる
-            data.SetImage(OnWhite(shadowed));
-            data.SetData("PNG", new MemoryStream(Png(shadowed)));
+            data.SetImage(OnWhite(image));
+            data.SetData("PNG", new MemoryStream(Png(image)));
             return ClipboardCopy.Set(data);
         }
         catch
@@ -85,10 +111,15 @@ public static class ShadowImage
     {
         try
         {
-            var image = ClipboardCopy.LoadOriented(path);
-            if (image == null) return (ShadowResult.Failed, null);
-            if (HasTransparentCorners(image)) return (ShadowResult.AlreadyShadowed, null);
-            var bytes = Png(Render(image));
+            var shadowed = FromMarkup(path);
+            if (shadowed == null)
+            {
+                var image = ClipboardCopy.LoadOriented(path);
+                if (image == null) return (ShadowResult.Failed, null);
+                if (HasTransparentCorners(image)) return (ShadowResult.AlreadyShadowed, null);
+                shadowed = Render(image);
+            }
+            var bytes = Png(shadowed);
             var dest = FreeName(path, "_shadow");
             // 上書きはしない（CreateNew）
             using (var stream = new FileStream(dest, FileMode.CreateNew, FileAccess.Write))
@@ -117,6 +148,13 @@ public static class ShadowImage
     /// 影を付けた画像（元の画像は 1:1 のまま、まわりに影の分の透明な余白）。
     /// 高解像度の画面のスクショ（大きい画像）ほど、影・角の丸み・余白も大きくする
     /// </summary>
+    /// <summary>影を付けた画像の中で、元の画像の左上が来る場所</summary>
+    public static Point Offset(int w, int h)
+    {
+        var scale = Math.Clamp(Math.Min(w, h) / 600.0, 1.0, 2.0);
+        return new Point(Math.Ceiling(30 * scale + 12 * scale + 4), Math.Ceiling(30 * scale - 12 * scale + 4));
+    }
+
     public static BitmapSource Render(BitmapSource image)
     {
         int w = image.PixelWidth, h = image.PixelHeight;
@@ -125,8 +163,7 @@ public static class ShadowImage
         var offsetY = 12 * scale;
         var radius = 8 * scale; // Windows 11 の窓の角くらい
         // 影は下へずれるので、上の余白は少なくてよい（ぼかしの広がり − ずらした分）。左右・下は今までどおり
-        var pad = Math.Ceiling(blur + offsetY + 4);
-        var top = Math.Ceiling(blur - offsetY + 4);
+        var (pad, top) = (Offset(w, h).X, Offset(w, h).Y);
         var body = new Rect(pad, top, w, h);
 
         // 影：同じ形の黒い角丸をぼかして、少し下にずらす
@@ -188,7 +225,7 @@ public static class ShadowImage
     }
 
     /// <summary>四隅がどれも（ほぼ）透明か。透明を持たない形式（JPEG・ふつうのスクショ）は false</summary>
-    private static bool HasTransparentCorners(BitmapSource image)
+    public static bool HasTransparentCorners(BitmapSource image)
     {
         var f = image.Format;
         if (f != PixelFormats.Bgra32 && f != PixelFormats.Pbgra32 && f != PixelFormats.Rgba64 && f != PixelFormats.Prgba64

@@ -57,6 +57,8 @@ struct TileView: View {
     /// 何枚か選んでいるときの「いま見ている 1 枚」（枠を太く）
     var isCurrent = false
     @State private var image: NSImage?
+    /// 書き込みを直せる画像（名前ではなく中身で見分ける）
+    @State private var hasMarks = false
     /// 窓が後ろにあるときは選択を灰色に（Finder と同じ。キーが Hayami に届くかの目印）
     @Environment(\.controlActiveState) private var activeState
     private var tint: Color { activeState == .inactive ? .gray : .accentColor }
@@ -76,6 +78,18 @@ struct TileView: View {
                 }
             }
             .frame(width: side, height: side)
+            // 書き込みを直せる画像のしるし。選択の枠と重ならないように、画像の場所の右下の内側に
+            .overlay(alignment: .bottomTrailing) {
+                if hasMarks {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background(Color.black.opacity(0.85), in: Circle())
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+                        .help("書き込みあり（大きく表示して E で直せます）")
+                }
+            }
 
             // フォルダは Finder と同じ表示名（Downloads → ダウンロード、.localized を外す）
             Text(item.isFolder ? FileManager.default.displayName(atPath: item.url.path) : item.url.lastPathComponent)
@@ -92,6 +106,10 @@ struct TileView: View {
             RoundedRectangle(cornerRadius: 10)
                 .strokeBorder(isSelected ? tint : Color.clear, lineWidth: isCurrent ? 4 : 2))
         .contentShape(Rectangle())
+        .task(id: item) {
+            let url = item.url, isFolder = item.isFolder
+            hasMarks = await Task.detached(priority: .utility) { !isFolder && HayamiPNG.hasData(url) }.value
+        }
         .task(id: ThumbKey(item: item, side: thumbSide)) {
             if let better = await ThumbnailCache.shared.thumbnail(for: item, side: thumbSide) {
                 image = better

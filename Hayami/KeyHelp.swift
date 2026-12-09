@@ -54,6 +54,20 @@ struct KeyHelpView: View {
             Row(keys: "f   ⌘9", ja: "窓に合わせる", en: "Fit to window"),
             Row(keys: "r   R   ⌘R   ⌘L", ja: "右 / 左に回転（見るだけ、ファイルは変えない）", en: "Rotate right / left (view only, the file is not changed)"),
             Row(keys: "t", ja: "トリミングを始める", en: "Start cropping"),
+            Row(keys: "e", ja: "書き込みを始める", en: "Start marking up"),
+        ]),
+        Section(ja: "書き込み中", en: "Marking up", rows: [
+            Row(keys: "n   r   o   a   t", ja: "番号 / 四角 / 丸 / 矢印 / 文字", en: "Number / box / oval / arrow / text"),
+            Row(keys: "0-9   +   -", ja: "選んだ番号（なければ次の番号）を変える", en: "Change the selected (or next) number"),
+            Row(keys: "← → ↑ ↓", ja: "選んだものを少し動かす（⇧ で大きく）", en: "Nudge the selection (⇧: further)"),
+            Row(keys: "delete", ja: "選んだものを消す", en: "Delete the selection"),
+            Row(keys: "⌘Z   ⇧⌘Z", ja: "取り消す / やり直す", en: "Undo / redo"),
+            Row(keys: "⌘+   ⌘−   ⌘0   ⌘9", ja: "拡大 / 縮小 / 実際のサイズ / 窓に合わせる", en: "Zoom in / out / actual size / fit"),
+            Row(keys: "Space + drag", ja: "画面を動かす（2 本指のスクロールでも）", en: "Move the view (also two-finger scroll)"),
+            Row(keys: "d   f", ja: "点線 / 白いふち の切り替え", en: "Dashed / white outline"),
+            Row(keys: "Return   ⇧Return", ja: "合成した画像をコピー / 影を付けてコピー", en: "Copy the result / with a shadow"),
+            Row(keys: "⌘S   ⇧⌘S", ja: "保存 / 影を付けて保存", en: "Save / save with a shadow"),
+            Row(keys: "Esc", ja: "終わる（直していれば保存）", en: "Done (saves your changes)"),
         ]),
         Section(ja: "トリミング中", en: "Cropping", rows: [
             Row(keys: "Return   ⇧Return", ja: "切り取った分をコピー / 影を付けてコピー", en: "Copy the crop / copy with a shadow"),
@@ -118,7 +132,7 @@ struct KeyHelpView: View {
                                     Text(verbatim: row.keys)
                                         .uiFont(.body, weight: .medium)
                                         .monospaced()
-                                        .frame(width: 190 * scale, alignment: .leading)
+                                        .frame(width: 270 * scale, alignment: .leading)
                                     Text(verbatim: Self.isJapanese ? row.ja : row.en)
                                         .uiFont(.body)
                                         .foregroundStyle(.secondary)
@@ -146,7 +160,7 @@ struct KeyHelpView: View {
             .padding(.vertical, 10)
         }
         .environment(\.uiScale, scale)
-        .frame(minWidth: 520 * scale, idealWidth: 560 * scale, minHeight: 420 * scale, idealHeight: 640 * scale)
+        .frame(minWidth: 580 * scale, idealWidth: 660 * scale, minHeight: 420 * scale, idealHeight: 640 * scale)
         .background(EscClosableWindow(floating: true))
     }
 }

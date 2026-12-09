@@ -28,10 +28,14 @@ enum Clipboard {
     }
 
     /// ファイル。Finder に貼ると複製、メール・チャットでは添付になる（Finder の ⌘C と同じ）
-    static func copyFiles(_ urls: [URL]) {
+    @discardableResult
+    static func copyFiles(_ urls: [URL]) -> Bool {
+        // Hayami の書き込みは、元の画像などを外した写しを渡す
+        let shared = urls.compactMap(HayamiPNG.forSharing)
+        guard shared.count == urls.count else { return false }
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.writeObjects(urls as [NSURL])
+        return pb.writeObjects(shared as [NSURL])
     }
 
     /// パス（Finder の ⌥⌘C と同じ）。何枚かなら 1 行に 1 つ
@@ -44,7 +48,7 @@ enum Clipboard {
     /// 元の画像を PNG にする。PNG ならそのまま、HEIC・JPEG などは EXIF の向きに合わせて回してから PNG に
     private static func pngData(for url: URL) -> Data? {
         if let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .png) {
-            return try? Data(contentsOf: url)
+            return (try? Data(contentsOf: url)).map(HayamiPNG.strip)
         }
         guard let image = ImageLoader.orientedImage(at: url) else { return nil }
         return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])

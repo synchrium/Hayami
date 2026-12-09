@@ -30,6 +30,7 @@ public partial class MainWindow : Window
         ApplyUiScale();
         model.ScrollRequested += ScrollToSelected;
         Crop.SelectionChanged += UpdateCropHint;
+        Markup.StateChanged += UpdateMarkBar;
         // 選び直したら、そのタイルが見えるところまでスクロール
         model.PropertyChanged += (_, e) =>
         {
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
             else if (e.PropertyName == nameof(FolderModel.IsZoomed))
             {
                 EndCrop();
+                if (!model.IsZoomed) EndMarkup();
                 if (model.IsZoomed) LoadZoomImage();
                 else ZoomImage.Source = null; // 大きな画像を持ちっぱなしにしない
                 // 拡大中は後ろの一覧を見えなくする（Fluent の窓は背景が透けるので、上に色を塗るのではなく隠す）。
@@ -176,6 +178,7 @@ public partial class MainWindow : Window
 
     /// <summary>Hayami の中から始めたドラッグか（ほかのアプリからのドラッグでは移さない）</summary>
     private bool draggingInside;
+    private string[]? draggedPaths;
 
     private static TileViewModel? FolderTile(object sender) =>
         (sender as FrameworkElement)?.DataContext is TileViewModel { IsFolder: true } tile ? tile : null;
@@ -205,7 +208,7 @@ public partial class MainWindow : Window
         var tile = FolderTile(sender);
         if (tile == null) return;
         tile.IsDropTarget = false;
-        if (!draggingInside || e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
+        if (!draggingInside || draggedPaths is not { } paths) return;
         var destination = tile.Item.Path;
         // ドラッグが終わってから移す（DoDragDrop の中でファイルを動かさない）
         Dispatcher.BeginInvoke(() => model.MoveInto(paths, destination));
@@ -298,7 +301,10 @@ public partial class MainWindow : Window
     {
         var targets = model.DragTargets(grabbed);
         var move = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-        var data = new DataObject(DataFormats.FileDrop, targets.Select(t => t.Item.Path).ToArray());
+        draggedPaths = targets.Select(t => t.Item.Path).ToArray();
+        var outside = move ? draggedPaths : draggedPaths.Select(HayamiPng.ForSharing).OfType<string>().ToArray();
+        if (outside.Length == 0) return;
+        var data = new DataObject(DataFormats.FileDrop, outside);
         data.SetData("Preferred DropEffect", new System.IO.MemoryStream(BitConverter.GetBytes(move ? 2 : 1)));
         DragImage.Attach(data, targets.Select(t => t.Thumbnail).OfType<BitmapSource>().ToList(),
                          VisualTreeHelper.GetDpi(this).DpiScaleX);
@@ -331,6 +337,9 @@ public partial class MainWindow : Window
     {
         var tile = model.Selected;
         if (tile == null) return;
+        // 書き込みを保存すると読み直しが来る。同じファイルなら編集を続ける
+        if (IsMarking && tile.Item.Path == markPath) return;
+        EndMarkup();
         var id = ++zoomLoadId;
         var path = tile.Item.Path;
         BitmapSource? image = null;
@@ -536,6 +545,11 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (IsMarking)
+        {
+            e.Handled = true;
+            return;
+        }
         if (sender is FrameworkElement { ContextMenu: { } menu })
         {
             foreach (var item in menu.Items.OfType<FrameworkElement>())
@@ -658,6 +672,12 @@ public partial class MainWindow : Window
         var shift = (mods & ModifierKeys.Shift) != 0;
         // Alt を押しているときは e.Key が System になり、本当のキーは SystemKey に入る
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        if (IsMarking)
+        {
+            if (HandleMarkKey(e)) e.Handled = true;
+            return;
+        }
 
         // トリミング中：Enter でコピー（Shift なら影も）・Ctrl+S で保存・Esc でやめる。
         // Ctrl+C・Ctrl+Shift+Alt+C も切り取った分に。ほかのキー（拡大・縮小など）はいつもどおり
@@ -823,6 +843,7 @@ public partial class MainWindow : Window
                 case Key.Right or Key.Down or Key.L or Key.J or Key.N: model.MoveImage(1); break;
                 case Key.R: Rotate(clockwise: !shift); break; // 見るだけの回転（r で右、R で左）
                 case Key.T when !shift: StartCrop(); break; // トリミング
+                case Key.E when !shift: StartMarkup(); break; // 書き込み
                 // Space はクイックルック（Mac の Finder）と同じく、開く・閉じるのくり返し
                 case Key.Escape or Key.Enter or Key.Back or Key.Q or Key.Space: model.CloseZoom(); break;
                 // ＋ は US 配列の = ・JIS 配列の ; のキー（Mac 版の + = ; と同じ）
@@ -966,7 +987,7 @@ public partial class MainWindow : Window
     {
         var s = model.UiScale;
         Transform t = Math.Abs(s - 1) < 0.001 ? Transform.Identity : new ScaleTransform(s, s);
-        foreach (var el in new FrameworkElement[] { TopBar, StatusBar, InfoPanel, UpdateBar, ToastBox, CropHint }) el.LayoutTransform = t;
+        foreach (var el in new FrameworkElement[] { TopBar, StatusBar, InfoPanel, UpdateBar, ToastBox, CropHint, MarkBar }) el.LayoutTransform = t;
     }
 
     private void OpenMap_Click(object sender, RoutedEventArgs e) => model.OpenMap();

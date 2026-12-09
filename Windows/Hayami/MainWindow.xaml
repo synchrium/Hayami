@@ -1,4 +1,4 @@
-﻿<Window x:Class="Hayami.MainWindow"
+<Window x:Class="Hayami.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Hayami"
@@ -51,9 +51,19 @@
                         </Style>
                     </Border.Style>
                     <StackPanel>
-                        <Image Width="{Binding Side}" Height="{Binding Side}" Source="{Binding Thumbnail}"
-                               Stretch="Uniform" StretchDirection="DownOnly"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
+                        <Grid>
+                            <Image Width="{Binding Side}" Height="{Binding Side}" Source="{Binding Thumbnail}"
+                                   Stretch="Uniform" StretchDirection="DownOnly"
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                            <!-- 書き込みを直せる画像のしるし。選択の枠と重ならないように、画像の場所の右下の内側に -->
+                            <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="24" Height="24" CornerRadius="12"
+                                    Background="#E6212121" BorderBrush="White" BorderThickness="1.5"
+                                    ToolTip="{local:T '書き込みあり（大きく表示して E で直せます）'}"
+                                    Visibility="{Binding HasMarks, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="&#xE70F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
+                                           Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
                         <TextBlock Text="{Binding Name}" Width="{Binding Side}" Margin="0,6,0,0"
                                    FontSize="{Binding DataContext.TileFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                    TextAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -315,6 +325,7 @@
                 <!-- 拡大表示の右クリック。トリミング中は、切り取ったものをどうするかを選ぶ -->
                 <Grid.ContextMenu>
                     <ContextMenu>
+                        <MenuItem Tag="view" Header="{local:T '書き込み'}" InputGestureText="E" Click="StartMarkup_Click" />
                         <MenuItem Tag="view" Header="{local:T 'トリミング'}" InputGestureText="T" Click="StartCrop_Click" />
                         <Separator Tag="view" />
                         <MenuItem Tag="view" Header="{local:T '画像をコピー'}" InputGestureText="Ctrl+C" Click="CopyImage_Click" />
@@ -346,6 +357,68 @@
                         </Border>
                     </Grid>
                 </ScrollViewer>
+                <!-- 書き込み（E）。画像のまわりにも置ける -->
+                <DockPanel>
+                <Border x:Name="MarkBar" DockPanel.Dock="Top" Visibility="Collapsed" HorizontalAlignment="Center"
+                        Margin="8,8,8,0" Padding="6,4" CornerRadius="10"
+                        Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                    <WrapPanel>
+                        <WrapPanel.Resources>
+                            <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                                <Setter Property="Focusable" Value="False" />
+                                <Setter Property="Padding" Value="8,4" />
+                                <Setter Property="Margin" Value="1,0" />
+                                <EventSetter Event="Click" Handler="MarkOption_Click" />
+                            </Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                <Setter Property="Focusable" Value="False" />
+                                <Setter Property="Padding" Value="8,4" />
+                                <Setter Property="Margin" Value="1,0" />
+                            </Style>
+                        </WrapPanel.Resources>
+                        <ToggleButton Tag="tool:0" Content="{local:T '① 番号'}" ToolTip="N" />
+                        <ToggleButton Tag="tool:1" Content="{local:T '□ 四角'}" ToolTip="R" />
+                        <ToggleButton Tag="tool:2" Content="{local:T '○ 丸'}" ToolTip="O" />
+                        <ToggleButton Tag="tool:3" Content="{local:T '↗ 矢印'}" ToolTip="A" />
+                        <ToggleButton Tag="tool:4" Content="{local:T 'あ 文字'}" ToolTip="T" />
+                        <!-- 番号の種類と、次に置く番号 -->
+                        <StackPanel x:Name="NumberOptions" Orientation="Horizontal" Margin="10,0,0,0">
+                            <ToggleButton Tag="style:0" Content="123" />
+                            <ToggleButton Tag="style:1" Content="ABC" />
+                            <ToggleButton Tag="style:2" Content="abc" />
+                            <ToggleButton x:Name="KanaStyle" Tag="style:3" Content="アイウ" />
+                            <TextBlock Text="{local:T '次は'}" VerticalAlignment="Center" Margin="8,0,4,0" />
+                            <Button Content="−" Click="MarkPrevious_Click" />
+                            <TextBlock x:Name="NextText" MinWidth="26" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
+                            <Button Content="＋" Click="MarkNext_Click" />
+                            <Button Content="{local:T '番号を詰める'}" Margin="4,0,0,0" Click="MarkRenumber_Click" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="10,0,0,0">
+                            <ToggleButton Tag="color:0" Padding="5,4"><Ellipse Width="14" Height="14" Fill="#E51C23" /></ToggleButton>
+                            <ToggleButton Tag="color:3" Padding="5,4"><Ellipse Width="14" Height="14" Fill="#F57C00" /></ToggleButton>
+                            <ToggleButton Tag="color:4" Padding="5,4"><Ellipse Width="14" Height="14" Fill="#FFD600" /></ToggleButton>
+                            <ToggleButton Tag="color:5" Padding="5,4"><Ellipse Width="14" Height="14" Fill="#2E7D32" /></ToggleButton>
+                            <ToggleButton Tag="color:6" Padding="5,4"><Ellipse Width="14" Height="14" Fill="#039BE5" /></ToggleButton>
+                            <ToggleButton Tag="color:1" Padding="5,4"><Ellipse Width="14" Height="14" Fill="#1565C0" /></ToggleButton>
+                            <ToggleButton Tag="color:7" Padding="5,4"><Ellipse Width="14" Height="14" Fill="#7B1FA2" /></ToggleButton>
+                            <ToggleButton Tag="color:2" Padding="5,4"><Ellipse Width="14" Height="14" Fill="#212121" Stroke="#D0D0D0" StrokeThickness="1.5" /></ToggleButton>
+                        </StackPanel>
+                        <ToggleButton Tag="size:0" Content="{local:T '小'}" Margin="10,0,1,0" />
+                        <ToggleButton Tag="size:1" Content="{local:T '中'}" />
+                        <ToggleButton Tag="size:2" Content="{local:T '大'}" />
+                        <ToggleButton x:Name="EdgeToggle" Tag="edge:0" Content="{local:T 'ふち'}" Margin="10,0,0,0" ToolTip="F" />
+                        <StackPanel x:Name="LineOptions" Orientation="Horizontal" Margin="10,0,10,0">
+                            <ToggleButton Tag="dash:0" Content="{local:T '実線'}" />
+                            <ToggleButton Tag="dash:1" Content="{local:T '点線'}" ToolTip="D" />
+                        </StackPanel>
+                        <Button Content="{local:T 'コピー'}" Click="MarkCopy_Click" ToolTip="Enter" />
+                        <Button Content="{local:T '影を付けてコピー'}" Click="MarkCopyShadow_Click" ToolTip="Shift+Enter" />
+                        <Button Content="{local:T '終わる'}" Click="MarkDone_Click" ToolTip="{local:T 'Esc（直していれば保存）'}" />
+                    </WrapPanel>
+                </Border>
+                <local:MarkupEditor x:Name="Markup" Visibility="Collapsed" />
+                </DockPanel>
                 <!-- トリミング中の案内（切り取る大きさとキー） -->
                 <Border x:Name="CropHint" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"
                         Margin="0,12,0,0" Padding="14,6" CornerRadius="14" IsHitTestVisible="False"

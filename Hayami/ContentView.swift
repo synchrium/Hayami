@@ -32,9 +32,14 @@ struct ContentView: View {
         ZStack {
             content
             if model.isZoomed, let item = model.selectedItem {
-                ZoomView(item: item, zoom: zoom, model: model)
-                    .onTapGesture(count: 2) { closeZoom() }
-                    .transition(.opacity)
+                if let session = model.markup {
+                    MarkupView(session: session, model: model)
+                        .id(ObjectIdentifier(session))
+                } else {
+                    ZoomView(item: item, zoom: zoom, model: model)
+                        .onTapGesture(count: 2) { closeZoom() }
+                        .transition(.opacity)
+                }
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.isZoomed)
@@ -49,6 +54,12 @@ struct ContentView: View {
             Task { focused = true }
         }
         .onKeyPress(phases: [.down, .repeat]) { press in handleKey(press) }
+        // 書き込みを終えたら、キーを一覧・拡大表示に戻す
+        .onChange(of: model.markup == nil) { _, ended in
+            guard ended else { return }
+            focused = false
+            Task { focused = true }
+        }
         .onChange(of: model.selection) { _, _ in zoom.reset() }
         .overlay(alignment: .bottom) { toast }
         .animation(.easeOut(duration: 0.2), value: model.toast)
@@ -70,7 +81,9 @@ struct ContentView: View {
                 .inspectorColumnWidth(min: 220 * uiScale, ideal: 280 * uiScale, max: 420 * uiScale)
         }
         // 設定（⌘,・⭐ の「お気に入りを並べ替える…」）。シートなので閉じるまで後ろに隠れない
-        .sheet(isPresented: $model.showSettings, onDismiss: { focused = true }) {
+        .sheet(isPresented: $model.showSettings, onDismiss: {
+            if let session = model.markup { session.view?.takeFocus() } else { focused = true }
+        }) {
             SettingsView()
                 .environment(model)
         }
@@ -155,7 +168,9 @@ struct ContentView: View {
     private var statusRight: String {
         var parts: [String] = []
         if let summary = model.selectedSummary, !summary.isEmpty { parts.append(summary) }
-        if model.isZoomed {
+        if let session = model.markup {
+            parts.append("\(session.percent)%")
+        } else if model.isZoomed {
             parts.append("\(Int((zoom.current * 100).rounded()))%")
             if zoom.rotation != 0 { parts.append("\(zoom.rotation * 90)°") }
         }
@@ -332,6 +347,11 @@ struct ContentView: View {
 
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
         guard press.modifiers.isDisjoint(with: [.command, .option, .control]) else { return .ignored }
+        // 書き込み中のキーは、書き込みの画面が受け取る
+        if let session = model.markup {
+            session.view?.takeFocus()
+            return .ignored
+        }
 
         // 押しっぱなしでくり返すのは移動と拡縮だけ（コピーなどが何回も起きないように）
         if press.phase == .repeat {
@@ -408,6 +428,7 @@ struct ContentView: View {
             case "r": zoom.rotate(clockwise: true)
             case "R": zoom.rotate(clockwise: false)
             case "t": zoom.startCrop()   // トリミング
+            case "e": model.startMarkup() // 書き込み
             case "+", "=", ";": zoom.zoomIn()
             case "-": zoom.zoomOut()
             case "0": zoom.actualSize()
@@ -476,7 +497,7 @@ private struct FolderDropTarget: ViewModifier {
                     }
                 }
                 .dropDestination(for: URL.self) { urls, _ in
-                    model.move(urls, into: item.url)
+                    model.move(DragSource.shared.originals(urls), into: item.url)
                 } isTargeted: { targeted in
                     if targeted { dropTarget = item.id } else if dropTarget == item.id { dropTarget = nil }
                 }

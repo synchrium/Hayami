@@ -178,6 +178,7 @@ struct ZoomView: View {
             Divider()
             Button("トリミングをやめる") { zoom.endCrop() }
         } else {
+            Button("書き込み") { model.startMarkup() }
             Button("トリミング") { zoom.startCrop() }
             Divider()
             Button("画像をコピー") { model.copyImage() }
