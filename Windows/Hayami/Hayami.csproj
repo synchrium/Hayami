@@ -9,7 +9,7 @@
     <!-- Mac でもビルドだけはできるように（動かすのは Windows） -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>Hayami</RootNamespace>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <Product>Hayami</Product>
     <Company>synchrium</Company>
     <Copyright>Copyright (c) 2026 synchrium</Copyright>
@@ -25,6 +25,10 @@
   <ItemGroup>
     <!-- 窓の左上・Alt+Tab のアイコン -->
     <Resource Include="Hayami.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="LibVLCSharp" Version="3.10.2" />
   </ItemGroup>
 
 </Project>

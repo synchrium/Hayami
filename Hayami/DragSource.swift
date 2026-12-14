@@ -13,6 +13,8 @@ import AppKit
 final class DragSource: NSObject, NSDraggingSource {
     static let shared = DragSource()
     private var isDragging = false
+    /// ドラッグ中、一覧の上下の端に寄せたら自動でスクロールする
+    private var autoScroller: DragAutoScroller?
     /// ⌘ を押しながらドラッグを始めたか
     private var moveMode = false
 
@@ -35,6 +37,8 @@ final class DragSource: NSObject, NSDraggingSource {
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint,
                          operation: NSDragOperation) {
         isDragging = false
+        autoScroller?.stop()
+        autoScroller = nil
     }
 
     /// いまのマウスの位置からドラッグを始める。images は見た目に使う縮小画像（なければファイルのアイコン）
@@ -71,6 +75,8 @@ final class DragSource: NSObject, NSDraggingSource {
                 contents: image)
             return item
         }
+        autoScroller = DragAutoScroller(in: view, at: event.locationInWindow)
+        autoScroller?.start()
         let session = view.beginDraggingSession(with: items, event: event, source: self)
         session.draggingFormation = .pile
         session.animatesToStartingPositionsOnCancelOrFail = true
@@ -80,5 +86,73 @@ final class DragSource: NSObject, NSDraggingSource {
         guard size.width > 0, size.height > 0 else { return NSSize(width: side, height: side) }
         let scale = min(side / size.width, side / size.height)
         return NSSize(width: size.width * scale, height: size.height * scale)
+    }
+}
+
+/// ドラッグの間、マウスが一覧の上下の端にあるあいだスクロールする（Finder と同じ動き）。
+/// マウスを止めていても送り続けたいので、タイマーで見る
+final class DragAutoScroller {
+    /// 端から何ポイントで送り始めるか
+    private static let zone: CGFloat = 60
+    /// 一覧の外へ少しはみ出しても（ツールバーやステータスバーの上でも）送る
+    private static let overshoot: CGFloat = 80
+    /// 1 回（1/60 秒）で送る最大の量
+    private static let maxStep: CGFloat = 20
+
+    let scrollView: NSScrollView
+    private var timer: Timer?
+
+    /// ドラッグを始めた場所（ウインドウの座標）の一覧。なければ nil
+    init?(in root: NSView, at point: NSPoint) {
+        guard let found = Self.scrollView(in: root, at: point) else { return nil }
+        scrollView = found
+    }
+
+    private static func scrollView(in view: NSView, at point: NSPoint) -> NSScrollView? {
+        for child in view.subviews.reversed() where !child.isHidden {
+            if let found = scrollView(in: child, at: point) { return found }
+        }
+        guard let scroll = view as? NSScrollView, scroll.documentView != nil,
+              scroll.convert(scroll.bounds, to: nil).contains(point) else { return nil }
+        return scroll
+    }
+
+    func start() {
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let window = self.scrollView.window else { return }
+                self.step(mouse: window.convertPoint(fromScreen: NSEvent.mouseLocation))
+            }
+        }
+        // ドラッグ中のランループでも動くように
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    /// mouse はウインドウの座標（下が 0）。端にあれば、近いほど速く送る
+    func step(mouse: NSPoint) {
+        let frame = scrollView.convert(scrollView.bounds, to: nil)
+        guard mouse.x >= frame.minX, mouse.x <= frame.maxX else { return }
+        let insets = scrollView.contentInsets
+        let fromTop = frame.maxY - insets.top - mouse.y
+        let fromBottom = mouse.y - (frame.minY + insets.bottom)
+        let down: CGFloat
+        if fromBottom < Self.zone, fromBottom > -Self.overshoot {
+            down = Self.maxStep * min(1, (Self.zone - fromBottom) / Self.zone)
+        } else if fromTop < Self.zone, fromTop > -Self.overshoot {
+            down = -Self.maxStep * min(1, (Self.zone - fromTop) / Self.zone)
+        } else {
+            return
+        }
+        let clip = scrollView.contentView
+        var bounds = clip.bounds
+        bounds.origin.y += clip.isFlipped ? down : -down
+        clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+        scrollView.reflectScrolledClipView(clip)
     }
 }

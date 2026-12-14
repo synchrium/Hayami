@@ -70,6 +70,14 @@ public sealed class ImageInfo
         rows.Add(new(L.T("場所"), file.DirectoryName ?? ""));
         info.Sections.Add(new(L.T("ファイル"), rows));
 
+        if (new ImageItem(path, default).IsVideo)
+        {
+            var video = new List<InfoRow>();
+            if (VideoInfo.DurationText(path) is { } length) video.Add(new(L.T("長さ"), length));
+            if (VideoInfo.SizeText(path) is { } pixels) video.Add(new(L.T("画素"), pixels));
+            if (video.Count > 0) info.Sections.Add(new(L.T("動画"), video));
+        }
+
         if (meta != null)
         {
             info.AddPhoto(meta);

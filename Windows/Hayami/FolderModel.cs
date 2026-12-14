@@ -13,6 +13,8 @@ namespace Hayami;
 public sealed class FolderModel : ObservableObject
 {
     private readonly Settings settings = Settings.Load();
+    /// <summary>画面の側で覚える設定（動画の音量）</summary>
+    public Settings Settings => settings;
     private List<TileViewModel> tiles = [];
 
     /// <summary>タイル 1 枚が使う横幅のうち、画像以外の分（内側の余白 8×2・枠 2×2・すき間 6×2）</summary>
@@ -23,8 +25,88 @@ public sealed class FolderModel : ObservableObject
     private int columns = 1;
     private double viewportWidth;
 
-    private IReadOnlyList<RowViewModel> rows = [];
-    public IReadOnlyList<RowViewModel> Rows { get => rows; private set => Set(ref rows, value); }
+    private IReadOnlyList<object> rows = [];
+    /// <summary>一覧の行：タイルの行（RowViewModel）と、見出し（HeaderViewModel）</summary>
+    public IReadOnlyList<object> Rows { get => rows; private set => Set(ref rows, value); }
+
+    // MARK: - サブフォルダもまとめて表示
+
+    private bool includesSubfolders;
+    /// <summary>サブフォルダの中もまとめて一覧にする（起動し直すとオフ）</summary>
+    public bool IncludesSubfolders
+    {
+        get => includesSubfolders;
+        set
+        {
+            if (!Set(ref includesSubfolders, value) || Folder == null) return;
+            var path = Selected?.Item.Path;
+            Reload(selectNew: false, () =>
+            {
+                Selected = tiles.FirstOrDefault(t => t.Item.Path == path) ?? tiles.FirstOrDefault();
+                ScrollRequested?.Invoke();
+            });
+            StartWatching(Folder);
+        }
+    }
+
+    /// <summary>サブフォルダも出すとき、フォルダの見出しで区切る（false なら全部を混ぜて並べる）</summary>
+    public bool SeparatesFolders
+    {
+        get => settings.SeparatesFolders;
+        set
+        {
+            if (settings.SeparatesFolders == value) return;
+            settings.SeparatesFolders = value;
+            settings.Save();
+            Notify();
+            tiles = Arranged(tiles);
+            RebuildRows();
+            NotifyTitle();
+            ScrollRequested?.Invoke();
+        }
+    }
+
+    private bool isLoading;
+    /// <summary>裏でフォルダを読んでいる</summary>
+    public bool IsLoading
+    {
+        get => isLoading;
+        private set { if (Set(ref isLoading, value)) Notify(nameof(StatusLeft)); }
+    }
+
+    private MediaFilter mediaFilter = MediaFilter.All;
+    /// <summary>すべて・写真・動画（起動し直すと「すべて」）</summary>
+    public MediaFilter MediaFilter
+    {
+        get => mediaFilter;
+        set
+        {
+            if (mediaFilter == value) return;
+            mediaFilter = value;
+            Notify();
+            Notify(nameof(ShowsAll));
+            Notify(nameof(ShowsPhotos));
+            Notify(nameof(ShowsVideos));
+            Reload(selectNew: false, () =>
+            {
+                Selected ??= tiles.FirstOrDefault();
+                ScrollRequested?.Invoke();
+            });
+        }
+    }
+
+    public bool ShowsAll => MediaFilter == MediaFilter.All;
+    public bool ShowsPhotos => MediaFilter == MediaFilter.Photos;
+    public bool ShowsVideos => MediaFilter == MediaFilter.Videos;
+
+    /// <summary>ファイルを動かす前に呼ぶ（再生中の動画は、つかんだままだと動かせない）</summary>
+    public event Action? FilesChanging;
+
+    private CancellationTokenSource? scan;
+    private List<EmptyFolder> emptyFolders = [];
+    private bool truncated;
+    /// <summary>タイル → 何行目か（見出しの行も数える）</summary>
+    private Dictionary<TileViewModel, int> rowOfTile = [];
 
     private string? folder;
     public string? Folder
@@ -89,7 +171,7 @@ public sealed class FolderModel : ObservableObject
     public bool HasMessage => Message != null;
 
     /// <summary>画像の枚数（フォルダは数えない）</summary>
-    public int Count => tiles.Count(t => !t.IsFolder);
+    public int Count => tiles.Count(t => !t.IsFolder && !t.IsVideo);
 
     private IEnumerable<TileViewModel> Images => tiles.Where(t => !t.IsFolder);
 
@@ -111,11 +193,19 @@ public sealed class FolderModel : ObservableObject
         {
             if (Folder == null) return "";
             if (IsZoomed && Selected != null)
-                return $"{Images.ToList().IndexOf(Selected) + 1} / {Count}　{Selected.Name}";
+                return $"{Images.ToList().IndexOf(Selected) + 1} / {Images.Count()}　{Selected.Name}";
             var parts = new List<string> { L.Images(Count) };
+            var videos = tiles.Count(t => t.IsVideo);
+            if (videos > 0)
+            {
+                if (Count == 0) parts.Clear(); // 動画だけのときに「0 枚」は出さない
+                parts.Add(L.F("動画 {0} 本", videos));
+            }
             var folders = tiles.Count(t => t.IsFolder);
             if (folders > 0) parts.Add(L.Folders(folders));
             if (marked.Count > 1) parts.Add(L.F("{0} 枚を選択", marked.Count));
+            if (IsLoading) parts.Add(L.T("読み込み中…"));
+            if (IncludesSubfolders && truncated) parts.Add(L.T("多すぎるので一部だけ表示"));
             return string.Join("・", parts);
         }
     }
@@ -241,7 +331,7 @@ public sealed class FolderModel : ObservableObject
             settings.SortOrder = value;
             settings.Save();
             Notify();
-            tiles = Sorting.Sorted(tiles, t => t.Item, value);
+            tiles = Arranged(tiles);
             RebuildRows();
         }
     }
@@ -389,9 +479,16 @@ public sealed class FolderModel : ObservableObject
         settings.LastFolder = path;
         settings.Save();
         Selected = null;
-        Reload();
+        // 裏で読むときは、前のフォルダの中身を残さない
+        if (IncludesSubfolders)
+        {
+            tiles = [];
+            emptyFolders = [];
+            Message = null;
+            RebuildRows();
+        }
         // 開いたらすぐキーで動けるよう、先頭の画像を選んでおく
-        Selected = tiles.FirstOrDefault();
+        Reload(selectNew: false, () => Selected ??= tiles.FirstOrDefault());
         StartWatching(path);
     }
 
@@ -410,7 +507,7 @@ public sealed class FolderModel : ObservableObject
             var w = new FileSystemWatcher(path)
             {
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
-                IncludeSubdirectories = false,
+                IncludeSubdirectories = IncludesSubfolders,
             };
             // 見張りの知らせは別のスレッドで来るので、画面のスレッドに渡す
             var dispatcher = System.Windows.Application.Current.Dispatcher;
@@ -445,27 +542,68 @@ public sealed class FolderModel : ObservableObject
     /// <summary>フォルダの中の画像を読み直す。前からあるタイルは縮小画像ごと使い回す</summary>
     public void Reload() => Reload(selectNew: false);
 
-    /// <summary>selectNew なら、増えた画像のうち一番新しいものを選ぶ（撮ったスクショがすぐ選ばれる）</summary>
-    private void Reload(bool selectNew)
+    /// <summary>
+    /// selectNew なら、増えた画像のうち一番新しいものを選ぶ（撮ったスクショがすぐ選ばれる）。
+    /// サブフォルダも出すときは裏で読み、終わってから then を呼ぶ（それ以外はその場で）
+    /// </summary>
+    private async void Reload(bool selectNew, Action? then = null)
     {
-        if (Folder == null) return;
-        var before = new HashSet<string>(tiles.Select(t => t.Item.Path), StringComparer.OrdinalIgnoreCase);
-        List<ImageItem> items;
+        if (Folder is not { } folder) return;
+        scan?.Cancel();
+        scan = null;
+        if (!IncludesSubfolders)
+        {
+            IsLoading = false;
+            try
+            {
+                Apply(ImageItem.List(folder, MediaFilter), [], false, null, selectNew);
+            }
+            catch (Exception e)
+            {
+                Apply([], [], false, e.Message, selectNew);
+            }
+            then?.Invoke();
+            return;
+        }
+        var filter = MediaFilter;
+        var source = new CancellationTokenSource();
+        scan = source;
+        IsLoading = true;
+        TreeListing listing = new([], [], false);
+        string? error = null;
         try
         {
-            items = ImageItem.List(Folder);
-            Message = items.Count == 0 ? L.T("このフォルダには画像がありません。") : null; // フォルダがあれば出さない
+            listing = await Task.Run(() => ImageItem.ListTree(folder, filter, source.Token), source.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
         }
         catch (Exception e)
         {
-            items = [];
-            Message = L.F("フォルダを開けません。\n{0}", e.Message);
+            error = e.Message;
         }
+        // あとから別の読み直しが始まっていたら、そちらに任せる
+        if (source.IsCancellationRequested) return;
+        IsLoading = false;
+        Apply(listing.Items, listing.Empty, listing.Truncated, error, selectNew);
+        then?.Invoke();
+    }
+
+    private void Apply(List<ImageItem> items, List<EmptyFolder> empty, bool cut, string? error, bool selectNew)
+    {
+        var before = new HashSet<string>(tiles.Select(t => t.Item.Path), StringComparer.OrdinalIgnoreCase);
+        emptyFolders = empty;
+        truncated = cut;
+        Message = error != null ? L.F("フォルダを開けません。\n{0}", error)
+            : items.Count == 0 && empty.Count == 0 // フォルダがあれば出さない
+                ? L.T(MediaFilter == MediaFilter.Videos ? "このフォルダには動画がありません。" : "このフォルダには画像がありません。")
+            : null;
 
         var old = tiles.ToDictionary(t => t.Item.Path, StringComparer.OrdinalIgnoreCase);
         var next = items.Select(item =>
             old.TryGetValue(item.Path, out var t) && t.Item == item ? t : new TileViewModel(item, TileSize));
-        tiles = Sorting.Sorted(next, t => t.Item, SortOrder);
+        tiles = Arranged(next);
 
         // 選んでいる全部を新しい一覧に付け替える（消えた画像は外す。上書きされた画像は新しいタイルへ）
         var byPath = tiles.ToDictionary(t => t.Item.Path, StringComparer.OrdinalIgnoreCase);
@@ -496,21 +634,29 @@ public sealed class FolderModel : ObservableObject
         if (added != null) ScrollRequested?.Invoke();
     }
 
+    /// <summary>並び順に並べる。見出しで区切るときは、フォルダ順（名前）→ その中を並び順</summary>
+    private List<TileViewModel> Arranged(IEnumerable<TileViewModel> list)
+    {
+        var sorted = Sorting.Sorted(list, t => t.Item, SortOrder);
+        return IncludesSubfolders && SeparatesFolders
+            ? sorted.OrderBy(t => t.Item.Group, NaturalComparer.Instance).ToList() // OrderBy は中の順を保つ
+            : sorted;
+    }
+
     public void Select(TileViewModel? tile) => Selected = tile;
 
     /// <summary>書き込み中</summary>
     public bool IsEditing { get; set; }
 
     /// <summary>読み直して、そのファイルを選ぶ（保存した書き込みを表示する）</summary>
-    public void ShowFile(string path)
+    public void ShowFile(string path) => Reload(selectNew: false, () =>
     {
-        Reload();
         if (tiles.FirstOrDefault(t => string.Equals(t.Item.Path, path, StringComparison.OrdinalIgnoreCase)) is { } tile)
         {
             Selected = tile;
             ScrollRequested?.Invoke();
         }
-    }
+    });
 
     public void ClearSelection() => Selected = null;
 
@@ -719,8 +865,29 @@ public sealed class FolderModel : ObservableObject
     /// <summary>このタイルが何行目にあるか（スクロールのため）</summary>
     public int RowIndexOf(TileViewModel tile)
     {
-        var i = tiles.IndexOf(tile);
-        return i < 0 ? -1 : i / columns;
+        return rowOfTile.GetValueOrDefault(tile, -1);
+    }
+
+    /// <summary>↑ ↓。見出しがあると行の長さがまちまちなので、行と列で動く</summary>
+    public void MoveRow(bool down, bool extend = false)
+    {
+        if (!IncludesSubfolders || !SeparatesFolders)
+        {
+            MoveSelection(down ? columns : -columns, extend);
+            return;
+        }
+        var tileRows = Rows.OfType<RowViewModel>().ToList();
+        var r = Selected == null ? -1 : tileRows.FindIndex(row => row.Tiles.Contains(Selected));
+        if (r < 0)
+        {
+            Selected = tiles.FirstOrDefault();
+            return;
+        }
+        var c = tileRows[r].Tiles.ToList().IndexOf(Selected!);
+        var target = tileRows[Math.Clamp(r + (down ? 1 : -1), 0, tileRows.Count - 1)].Tiles;
+        var next = target[Math.Min(c, target.Count - 1)];
+        if (extend) ExtendSelection(next);
+        else Selected = next;
     }
 
     /// <summary>選択を前後に動かす（← → は 1 つ、↑ ↓ は 1 行ぶん）。extend なら Shift のように範囲を広げる</summary>
@@ -790,13 +957,18 @@ public sealed class FolderModel : ObservableObject
     public void CopyImage()
     {
         if (Selected == null || Selected.IsFolder) return;
+        if (Selected.IsVideo)
+        {
+            CopyFile(); // 動画は「画像」としては貼れないので、ファイルをコピー
+            return;
+        }
         ShowToast(ClipboardCopy.CopyImage(Selected.Item.Path) ? L.T("画像をコピーしました") : L.T("画像をコピーできませんでした"));
     }
 
     /// <summary>影を付けてコピー（画像そのものと同じく 1 枚だけ）</summary>
     public void CopyImageWithShadow()
     {
-        if (Selected == null || Selected.IsFolder) return;
+        if (Selected == null || Selected.IsFolder || Selected.IsVideo) return;
         ShowToast(ShadowImage.Copy(Selected.Item.Path) switch
         {
             ShadowResult.Done => L.T("影を付けてコピーしました"),
@@ -808,7 +980,7 @@ public sealed class FolderModel : ObservableObject
     /// <summary>影を付けて保存（選んでいる全部。同じフォルダに「名前_shadow.png」、元のファイルはそのまま）</summary>
     public void SaveWithShadow()
     {
-        var targets = Targets().Where(t => !t.IsFolder).ToList();
+        var targets = Targets().Where(t => !t.IsFolder && !t.IsVideo).ToList();
         if (targets.Count == 0) return;
         int saved = 0, skipped = 0;
         string? last = null;
@@ -959,6 +1131,7 @@ public sealed class FolderModel : ObservableObject
     /// </summary>
     public void MoveToRecycleBin(Func<IReadOnlyList<ImageItem>, bool> confirmDelete)
     {
+        FilesChanging?.Invoke();
         var targets = Targets().Where(t => !t.IsFolder).ToList();
         if (targets.Count == 0) return;
         var wasZoomed = IsZoomed;
@@ -1023,18 +1196,21 @@ public sealed class FolderModel : ObservableObject
     /// <summary>消したり移したりしたものの次（なければ前）を選んで、続けて片付けられるように。拡大中なら次の画像を拡大したまま</summary>
     private void ReloadSelectingNext(List<string> before, int firstIndex, bool wasZoomed)
     {
-        Reload();
-        var now = (wasZoomed ? Images : tiles).ToDictionary(t => t.Item.Path, StringComparer.OrdinalIgnoreCase);
-        var nextPath = before.Skip(firstIndex).FirstOrDefault(now.ContainsKey)
-                       ?? before.Take(firstIndex).LastOrDefault(now.ContainsKey);
-        Selected = nextPath == null ? null : now[nextPath];
-        IsZoomed = wasZoomed && Selected != null;
-        ScrollRequested?.Invoke();
+        Reload(selectNew: false, () =>
+        {
+            var now = (wasZoomed ? Images : tiles).ToDictionary(t => t.Item.Path, StringComparer.OrdinalIgnoreCase);
+            var nextPath = before.Skip(firstIndex).FirstOrDefault(now.ContainsKey)
+                           ?? before.Take(firstIndex).LastOrDefault(now.ContainsKey);
+            Selected = nextPath == null ? null : now[nextPath];
+            IsZoomed = wasZoomed && Selected != null;
+            ScrollRequested?.Invoke();
+        });
     }
 
     /// <summary>最後にしたこと（ごみ箱に入れた・フォルダへ移した・名前を変えた）を元に戻す（Ctrl+Z）</summary>
     public void Undo()
     {
+        FilesChanging?.Invoke();
         if (lastRecycled.Count == 0 && lastMoves.Count == 0) return;
         var restored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in lastRecycled)
@@ -1063,18 +1239,18 @@ public sealed class FolderModel : ObservableObject
             return;
         }
         var wasZoomed = IsZoomed;
-        Reload();
-        // 戻したものを選び直す（いまのフォルダにあれば）
-        var back = tiles.Where(t => restored.Contains(t.Item.Path)).ToList();
-        if (back.Count > 0)
+        Reload(selectNew: false, () =>
         {
+            // 戻したものを選び直す（いまのフォルダにあれば）
+            var back = tiles.Where(t => restored.Contains(t.Item.Path)).ToList();
+            if (back.Count == 0) return;
             Selected = back[0];
             foreach (var t in back) Mark(t);
             UpdateCurrent();
             IsZoomed = wasZoomed && !back[0].IsFolder;
             NotifyTitle();
             ScrollRequested?.Invoke();
-        }
+        });
         ShowToast(L.T("元に戻しました"));
     }
 
@@ -1127,8 +1303,7 @@ public sealed class FolderModel : ObservableObject
             return;
         }
         IsZoomed = false;
-        Reload();
-        SelectPath(path);
+        Reload(selectNew: false, () => SelectPath(path));
         ShowToast(L.F("“{0}” を作成しました", Path.GetFileName(path)));
     }
 
@@ -1152,6 +1327,7 @@ public sealed class FolderModel : ObservableObject
             ShowToast(L.T("同じ名前のものがあります"));
             return;
         }
+        FilesChanging?.Invoke();
         try
         {
             if (item.IsFolder) Directory.Move(item.Path, target);
@@ -1165,9 +1341,11 @@ public sealed class FolderModel : ObservableObject
         lastRecycled = [];
         lastMoves = [(item.Path, target)];
         var wasZoomed = IsZoomed;
-        Reload();
-        SelectPath(target);
-        IsZoomed = wasZoomed && Selected != null;
+        Reload(selectNew: false, () =>
+        {
+            SelectPath(target);
+            IsZoomed = wasZoomed && Selected != null;
+        });
     }
 
     /// <summary>
@@ -1176,9 +1354,11 @@ public sealed class FolderModel : ObservableObject
     /// </summary>
     public bool MoveInto(IEnumerable<string> paths, string destination)
     {
+        FilesChanging?.Invoke();
         var here = new HashSet<string>(tiles.Select(t => t.Item.Path), StringComparer.OrdinalIgnoreCase);
         var dest = Path.TrimEndingDirectorySeparator(destination);
         var sources = paths.Where(p => here.Contains(p)
+                                       && !string.Equals(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(p)), dest, StringComparison.OrdinalIgnoreCase)
                                        && !string.Equals(Path.TrimEndingDirectorySeparator(p), dest, StringComparison.OrdinalIgnoreCase)
                                        && !dest.StartsWith(Path.TrimEndingDirectorySeparator(p) + Path.DirectorySeparatorChar,
                                                            StringComparison.OrdinalIgnoreCase))
@@ -1270,11 +1450,35 @@ public sealed class FolderModel : ObservableObject
 
     private void RebuildRows()
     {
-        var list = new List<RowViewModel>((tiles.Count + columns - 1) / columns);
-        for (var i = 0; i < tiles.Count; i += columns)
+        var list = new List<object>((tiles.Count + columns - 1) / columns);
+        var where = new Dictionary<TileViewModel, int>(tiles.Count);
+        void AddRows(List<TileViewModel> group)
         {
-            list.Add(new RowViewModel(tiles.GetRange(i, Math.Min(columns, tiles.Count - i))));
+            for (var i = 0; i < group.Count; i += columns)
+            {
+                var row = group.GetRange(i, Math.Min(columns, group.Count - i));
+                foreach (var t in row) where[t] = list.Count;
+                list.Add(new RowViewModel(row));
+            }
         }
+        if (IncludesSubfolders && SeparatesFolders && Folder is { } root)
+        {
+            var groups = tiles.GroupBy(t => t.Item.Group)
+                .Select(g => (Name: g.Key, Tiles: g.ToList(), Folder: Path.GetDirectoryName(g.First().Item.Path)!))
+                .Concat(emptyFolders.Select(e => (Name: e.Group, Tiles: new List<TileViewModel>(), Folder: e.Path)))
+                .OrderBy(g => g.Name, NaturalComparer.Instance);
+            foreach (var group in groups)
+            {
+                list.Add(new HeaderViewModel(group.Name.Length == 0 ? KnownFolders.DisplayName(root) : group.Name,
+                                             group.Tiles.Count, group.Folder));
+                AddRows(group.Tiles);
+            }
+        }
+        else
+        {
+            AddRows(tiles);
+        }
+        rowOfTile = where;
         Rows = list;
     }
 }

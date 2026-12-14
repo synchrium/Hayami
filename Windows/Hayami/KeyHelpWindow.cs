@@ -50,6 +50,14 @@ public static class KeyHelpWindow
             new("t", "トリミングを始める", "Start cropping"),
             new("e", "書き込みを始める", "Start marking up"),
         ]),
+        new("動画の拡大中", "Playing a video",
+        [
+            new("Shift+Space", "再生 / 一時停止", "Play / pause"),
+            new("Shift+←   Shift+→", "10 秒戻る / 進む", "Back / forward 10 seconds"),
+            new("↑   ↓", "音量を上げる / 下げる", "Volume up / down"),
+            new("m", "音のオン / オフ", "Sound on / off"),
+            new("0", "最初から", "Start over"),
+        ]),
         new("書き込み中", "Marking up",
         [
             new("n   r   o   a   t", "番号 / 四角 / 丸 / 矢印 / 文字", "Number / box / oval / arrow / text"),

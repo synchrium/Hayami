@@ -8,15 +8,41 @@
 //
 
 import AppKit
+import AVFoundation
 import Observation
 import UniformTypeIdentifiers
 
 /// 一覧に並べる 1 枚の画像（またはフォルダ）
-struct ImageItem: Identifiable, Hashable {
+nonisolated struct ImageItem: Identifiable, Hashable, Sendable {
     let url: URL
     let modified: Date
     var isFolder = false
+    var isVideo = false
+    /// サブフォルダも出すときの、開いたフォルダからの場所（直下は空）
+    var group = ""
     var id: URL { url }
+}
+
+/// 一覧に出すもの（すべて / 写真だけ / 動画だけ）。フォルダはいつも出す
+nonisolated enum MediaFilter: String, CaseIterable, Identifiable {
+    case all, photos, videos
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: String(localized: "すべて")
+        case .photos: String(localized: "写真")
+        case .videos: String(localized: "動画")
+        }
+    }
+}
+
+/// 同じフォルダのまとまり（見出し 1 つ分）
+struct ItemGroup: Identifiable {
+    let name: String
+    var items: [ImageItem]
+    /// このまとまりのフォルダ（見出しへドロップしたときの移し先）
+    let folder: URL
+    var id: String { name }
 }
 
 /// パンくずリストの 1 つ
@@ -50,7 +76,7 @@ enum Appearance: String, CaseIterable, Identifiable {
 }
 
 /// 並び順（TUI 版 tilev の s / S と同じ 4 つ）
-enum SortOrder: String, CaseIterable, Identifiable {
+nonisolated enum SortOrder: String, CaseIterable, Identifiable {
     case newest, oldest, name, nameReversed
     var id: String { rawValue }
 
@@ -138,6 +164,80 @@ final class FolderModel {
     /// 拡大の倍率と回転（メニューの ⌘R ⌘L からも回せるよう、ここに持つ）
     let zoomState = ZoomState()
 
+    /// 写真と動画の切り替え
+    var mediaFilter = MediaFilter.all {
+        didSet { if mediaFilter != oldValue { reload() } }
+    }
+
+    /// サブフォルダの中もまとめて一覧にする
+    var includesSubfolders = false {
+        didSet {
+            guard includesSubfolders != oldValue else { return }
+            reload()
+            if let folder { startWatching(folder) }
+        }
+    }
+    /// サブフォルダも出すとき、フォルダの見出しで区切る（false なら全部を混ぜて並べる）
+    var separatesFolders: Bool = UserDefaults.standard.object(forKey: "separatesFolders") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(separatesFolders, forKey: "separatesFolders")
+            items = arranged(items)
+        }
+    }
+    /// 裏でフォルダを読んでいる
+    private(set) var isLoading = false
+    private var scanTask: Task<Void, Never>?
+    private var treeWatcher: TreeWatcher?
+    /// 中に何もないフォルダ
+    private(set) var emptyFolders: [ItemGroup] = []
+    /// 多すぎて途中でやめた
+    private(set) var truncated = false
+
+    /// 拡大で再生している動画（キーから再生・一時停止・送り戻しをする）
+    @ObservationIgnored weak var videoPlayer: AVPlayer?
+
+    func togglePlay() {
+        guard let videoPlayer else { return }
+        if videoPlayer.rate == 0 { videoPlayer.play() } else { videoPlayer.pause() }
+    }
+
+    func seekVideo(by seconds: Double) {
+        guard let videoPlayer else { return }
+        let time = videoPlayer.currentTime() + CMTime(seconds: seconds, preferredTimescale: 600)
+        // ちょうど 0 秒だと、最初の 1 枚より前になって黒く映る動画があるので、少し後ろで止める
+        videoPlayer.seek(to: max(time, CMTime(seconds: 0.05, preferredTimescale: 600)), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    func videoResumed(at seconds: Double) {
+        let s = Int(seconds)
+        let time = s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                             : String(format: "%d:%02d", s / 60, s % 60)
+        showToast(String(localized: "続きから \(time)（0 で最初から）"))
+    }
+
+    func restartVideo() {
+        guard let videoPlayer else { return }
+        videoPlayer.seek(to: .zero)
+        videoPlayer.play()
+    }
+
+    /// 音量は 10% ずつ。音を消しているときに上下を押すと、音を戻す
+    func changeVideoVolume(by step: Float) {
+        guard let videoPlayer else { return }
+        videoPlayer.isMuted = false
+        videoPlayer.volume = min(max((videoPlayer.volume * 10).rounded() / 10 + step, 0), 1)
+        VideoSound.save(videoPlayer)
+        showToast(String(localized: "音量 \(Int((videoPlayer.volume * 100).rounded()))%"))
+    }
+
+    func toggleVideoMute() {
+        guard let videoPlayer else { return }
+        videoPlayer.isMuted.toggle()
+        VideoSound.save(videoPlayer)
+        showToast(videoPlayer.isMuted ? String(localized: "音：オフ")
+                  : String(localized: "音量 \(Int((videoPlayer.volume * 100).rounded()))%"))
+    }
+
     /// 画像だけ（フォルダを除く）
     var images: [ImageItem] { items.filter { !$0.isFolder } }
 
@@ -150,7 +250,7 @@ final class FolderModel {
     var sortOrder: SortOrder = SortOrder(rawValue: UserDefaults.standard.string(forKey: "sortOrder") ?? "") ?? .newest {
         didSet {
             UserDefaults.standard.set(sortOrder.rawValue, forKey: "sortOrder")
-            items = sortOrder.sorted(items)
+            items = arranged(items)
         }
     }
 
@@ -223,9 +323,12 @@ final class FolderModel {
         selection = nil
         isZoomed = false
         UserDefaults.standard.set(url.path, forKey: Self.lastFolderKey)
-        reload()
-        // 開いたらすぐキーで動けるよう、先頭の画像を選んでおく
-        selection = items.first?.id
+        // 裏で読むときは、前のフォルダの中身を残さない
+        if includesSubfolders { items = [] }
+        reload { [self] in
+            // 開いたらすぐキーで動けるよう、先頭の画像を選んでおく
+            if selection == nil { selection = items.first?.id }
+        }
         startWatching(url)
     }
 
@@ -238,6 +341,14 @@ final class FolderModel {
     private func startWatching(_ url: URL) {
         watcher?.cancel()
         watcher = nil
+        treeWatcher = nil
+        // サブフォルダも出しているときは、下の階層の変化も見る
+        if includesSubfolders {
+            treeWatcher = TreeWatcher(url) { [weak self] in
+                MainActor.assumeIsolated { self?.scheduleReload() }
+            }
+            return
+        }
         let fd = Darwin.open(url.path, O_EVTONLY)
         guard fd >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(
@@ -259,33 +370,50 @@ final class FolderModel {
         }
     }
 
-    /// フォルダの中の画像を読み直す。selectNew なら、増えた画像のうち一番新しいものを選ぶ
-    func reload(selectNew: Bool = false) {
+    private nonisolated static let keys: [URLResourceKey] = [
+        .contentModificationDateKey, .contentTypeKey, .isRegularFileKey, .isDirectoryKey, .isPackageKey]
+
+    private struct Listing: Sendable {
+        var items: [ImageItem] = []
+        var truncated = false
+        var error: String?
+        /// 中に何もないフォルダ（サブフォルダも出すときの、空の見出し）
+        var empty: [ItemGroup] = []
+    }
+
+    /// フォルダの中の画像を読み直す。selectNew なら、増えた画像のうち一番新しいものを選ぶ。
+    /// サブフォルダも出すときは裏で読み、終わってから then を呼ぶ（それ以外はその場で）
+    func reload(selectNew: Bool = false, then: (() -> Void)? = nil) {
         guard let folder else { return }
-        let before = Set(items.map(\.id))
-        let keys: [URLResourceKey] = [.contentModificationDateKey, .contentTypeKey, .isRegularFileKey,
-                                      .isDirectoryKey, .isPackageKey]
-        do {
-            let urls = try FileManager.default.contentsOfDirectory(
-                at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
-            items = sortOrder.sorted(urls.compactMap { url in
-                guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
-                // フォルダ（アプリなどのパッケージは Finder と同じくフォルダにしない）
-                if values.isDirectory == true, values.isPackage != true {
-                    return ImageItem(url: url, modified: values.contentModificationDate ?? .distantPast, isFolder: true)
-                }
-                guard values.isRegularFile == true,
-                      let type = values.contentType, type.conforms(to: .image)
-                else { return nil }
-                return ImageItem(url: url, modified: values.contentModificationDate ?? .distantPast)
-            })
-            errorMessage = nil
-        } catch {
-            items = []
-            errorMessage = error.localizedDescription
+        scanTask?.cancel()
+        let filter = mediaFilter, flat = includesSubfolders
+        guard flat else {
+            isLoading = false
+            apply(Self.listing(folder, filter: filter, flat: false), selectNew: selectNew)
+            then?()
+            return
         }
+        isLoading = true
+        scanTask = Task {
+            let work = Task.detached(priority: .userInitiated) { Self.listing(folder, filter: filter, flat: true) }
+            let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            // あとから別の読み直しが始まっていたら、そちらに任せる
+            guard !Task.isCancelled else { return }
+            isLoading = false
+            apply(result, selectNew: selectNew)
+            then?()
+        }
+    }
+
+    private func apply(_ listing: Listing, selectNew: Bool) {
+        let before = Set(items.map(\.id))
+        items = arranged(listing.items)
+        emptyFolders = listing.empty
+        truncated = listing.truncated
+        errorMessage = listing.error
         // 増えた画像（フォルダは選ばない。撮ったスクショだけ）
-        if selectNew, markup == nil, let newest = images.filter({ !before.contains($0.id) }).max(by: { $0.modified < $1.modified }) {
+        if selectNew, markup == nil,
+           let newest = images.filter({ !before.contains($0.id) }).max(by: { $0.modified < $1.modified }) {
             selection = newest.id
             return
         }
@@ -296,6 +424,117 @@ final class FolderModel {
         // 消えた画像は選んでいる中からも外す
         let ids = Set(items.map(\.id))
         if !marked.isSubset(of: ids) { marked.formIntersection(ids) }
+    }
+
+    /// 並び順に並べる。見出しで区切るときは、フォルダ順（名前）→ その中を並び順
+    private func arranged(_ list: [ImageItem]) -> [ImageItem] {
+        guard includesSubfolders, separatesFolders else { return sortOrder.sorted(list) }
+        let byGroup = Dictionary(grouping: list, by: \.group)
+        return byGroup.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .flatMap { sortOrder.sorted(byGroup[$0]!) }
+    }
+
+    private nonisolated static func listing(_ folder: URL, filter: MediaFilter, flat: Bool) -> Listing {
+        var result = Listing()
+        do {
+            // 開いたフォルダが読めないときはここでエラーになる
+            let urls = try FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
+            guard flat else {
+                result.items = urls.compactMap { item(for: $0, filter: filter, withFolders: true) }
+                return result
+            }
+        } catch {
+            result.error = error.localizedDescription
+            return result
+        }
+        // サブフォルダの中も集める。写真ライブラリなどのパッケージの中は見ない
+        guard let walker = FileManager.default.enumerator(
+            at: folder, includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return result }
+        var seen = 0
+        while let url = walker.nextObject() as? URL {
+            if Task.isCancelled { break }
+            seen += 1
+            // 大きすぎるフォルダは途中でやめる
+            if result.items.count >= 5000 || seen > 50000 { result.truncated = true; break }
+            if isCompanionFolder(url) { walker.skipDescendants(); continue }
+            if isEmptyFolder(url, keys: keys) {
+                let name = url.pathComponents.suffix(walker.level).joined(separator: " / ")
+                result.empty.append(ItemGroup(name: name, items: [], folder: url))
+                continue
+            }
+            guard var found = item(for: url, filter: filter, withFolders: false) else { continue }
+            found.group = url.deletingLastPathComponent().pathComponents.suffix(walker.level - 1).joined(separator: " / ")
+            result.items.append(found)
+        }
+        return result
+    }
+
+    /// 中に何もないフォルダ（隠しファイルは数えない。サブフォルダだけがある途中の階層は空ではない）
+    private nonisolated static func isEmptyFolder(_ url: URL, keys: [URLResourceKey]) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: Set(keys)),
+              values.isDirectory == true, values.isPackage != true else { return false }
+        let inside = try? FileManager.default.contentsOfDirectory(
+            at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+        return inside?.isEmpty == true
+    }
+
+    /// 動画の横にある「名前.mpg.files」（編集ソフトが作るサムネイル置き場）か
+    private nonisolated static func isCompanionFolder(_ url: URL) -> Bool {
+        guard url.pathExtension == "files" else { return false }
+        let video = url.deletingPathExtension()
+        return UTType(filenameExtension: video.pathExtension)?.conforms(to: .movie) == true
+            && FileManager.default.fileExists(atPath: video.path)
+    }
+
+    private nonisolated static func item(for url: URL, filter: MediaFilter, withFolders: Bool) -> ImageItem? {
+        guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
+        let modified = values.contentModificationDate ?? .distantPast
+        // フォルダ（アプリなどのパッケージは Finder と同じくフォルダにしない）
+        if values.isDirectory == true, values.isPackage != true {
+            return withFolders && !isCompanionFolder(url) ? ImageItem(url: url, modified: modified, isFolder: true) : nil
+        }
+        guard values.isRegularFile == true, let type = values.contentType else { return nil }
+        // DVD のメニュー用のファイルは出さない
+        if url.lastPathComponent.uppercased() == "VIDEO_TS.VOB" { return nil }
+        let isVideo = type.conforms(to: .movie)
+        guard isVideo || type.conforms(to: .image),
+              filter != (isVideo ? .photos : .videos)
+        else { return nil }
+        return ImageItem(url: url, modified: modified, isVideo: isVideo)
+    }
+
+    /// 並んでいる順のまま、見出しごとに分ける
+    var groups: [ItemGroup] {
+        if includesSubfolders, !separatesFolders {
+            return items.isEmpty ? [] : [ItemGroup(name: "", items: items, folder: folder ?? items[0].url.deletingLastPathComponent())]
+        }
+        var result: [ItemGroup] = []
+        for item in items {
+            if result.last?.name == item.group { result[result.count - 1].items.append(item) }
+            else { result.append(ItemGroup(name: item.group, items: [item], folder: item.url.deletingLastPathComponent())) }
+        }
+        // 空のフォルダも見出しを出す（「写真」「動画」で絞っているときは出さない）
+        if includesSubfolders, mediaFilter == .all, !emptyFolders.isEmpty {
+            result = (result + emptyFolders).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+        return result
+    }
+
+    /// 見出しがあるときの ↑ ↓（見出しごとに行が折り返すので、行と列で動く）
+    func moveRow(down: Bool, columns: Int, extend: Bool) {
+        let rows = groups.flatMap { group in
+            stride(from: 0, to: group.items.count, by: columns).map {
+                Array(group.items[$0 ..< min($0 + columns, group.items.count)])
+            }
+        }
+        guard let r = rows.firstIndex(where: { $0.contains { $0.id == selection } }),
+              let c = rows[r].firstIndex(where: { $0.id == selection })
+        else { selection = items.first?.id; return }
+        let target = rows[min(max(r + (down ? 1 : -1), 0), rows.count - 1)]
+        let next = target[min(c, target.count - 1)].id
+        if extend { extendSelection(to: next) } else { selection = next }
     }
 
     // MARK: - 選択と移動
@@ -616,6 +855,8 @@ final class FolderModel {
 
     /// 画像そのものは、受け取れるアプリが少ないので 1 枚だけ（右クリックした画像か、いま見ている 1 枚）
     func copyImage(_ item: ImageItem? = nil) {
+        // 動画は画像としてコピーできないので、ファイルをコピー
+        if let video = item ?? selectedItem, video.isVideo { copyFile(video); return }
         if item == nil, markup != nil { copyMarkup(shadow: false); return }
         // トリミング中の ⌘C は、切り取った分を
         if item == nil, isZoomed, zoomState.cropping { copyCrop(shadow: false); return }
@@ -629,6 +870,8 @@ final class FolderModel {
 
     /// 影を付けてコピー（画像そのものと同じく 1 枚だけ）。⇧⌘4 の範囲のスクショにも Mac の窓のような影
     func copyImageWithShadow(_ item: ImageItem? = nil) {
+        // 動画は画像としてコピーできないので、ファイルをコピー
+        if let video = item ?? selectedItem, video.isVideo { copyFile(video); return }
         if item == nil, markup != nil { copyMarkup(shadow: true); return }
         // トリミング中の ⌃⌘C は、切り取った分に影を付けて
         if item == nil, isZoomed, zoomState.cropping { copyCrop(shadow: true); return }
@@ -642,7 +885,7 @@ final class FolderModel {
 
     /// 影を付けて保存（選んでいる全部。同じフォルダに「名前_shadow.png」、元のファイルはそのまま）
     func saveWithShadow(_ item: ImageItem? = nil) {
-        let targets = targets(item).filter { !$0.isFolder }
+        let targets = targets(item).filter { !$0.isFolder && !$0.isVideo }
         guard !targets.isEmpty else { return }
         var saved = 0, skipped = 0
         var last: URL?
@@ -729,7 +972,7 @@ final class FolderModel {
     // MARK: - 書き込み（元のファイルは変えない。横の「名前.hayami.png」に残す）
 
     func startMarkup() {
-        guard isZoomed, markup == nil, let item = selectedItem, !item.isFolder else { return }
+        guard isZoomed, markup == nil, let item = selectedItem, !item.isFolder, !item.isVideo else { return }
         zoomState.endCrop()
         guard let session = MarkupSession(url: item.url, rotation: zoomState.rotation) else {
             showToast(String(localized: "画像を開けません"))
@@ -844,11 +1087,12 @@ final class FolderModel {
 
     /// 消したり移したりしたものの次（なければ前）を選んで、続けて片付けられるように。拡大中なら次の画像を拡大したまま
     private func reloadSelectingNext(before: [ImageItem], firstIndex: Int, wasZoomed: Bool) {
-        reload()
-        let now = Set((wasZoomed ? images : items).map(\.id))
-        let next = before[firstIndex...].first { now.contains($0.id) } ?? before[..<firstIndex].last { now.contains($0.id) }
-        selection = next?.id
-        isZoomed = wasZoomed && next != nil
+        reload { [self] in
+            let now = Set((wasZoomed ? images : items).map(\.id))
+            let next = before[firstIndex...].first { now.contains($0.id) } ?? before[..<firstIndex].last { now.contains($0.id) }
+            selection = next?.id
+            isZoomed = wasZoomed && next != nil
+        }
     }
 
     /// 最後にしたこと（ゴミ箱に入れた・フォルダへ移した）を元に戻す（⌘Z）
@@ -870,15 +1114,16 @@ final class FolderModel {
             return
         }
         let wasZoomed = isZoomed
-        reload()
-        // 戻したものを選び直す（いまのフォルダにあれば）
-        let back = items.filter { restored.contains($0.url.standardizedFileURL.path) }
-        if let first = back.first {
-            selection = first.id
-            keepMarks = true
-            marked = Set(back.map(\.id))
-            keepMarks = false
-            isZoomed = wasZoomed && !first.isFolder
+        reload { [self] in
+            // 戻したものを選び直す（いまのフォルダにあれば）
+            let back = items.filter { restored.contains($0.url.standardizedFileURL.path) }
+            if let first = back.first {
+                selection = first.id
+                keepMarks = true
+                marked = Set(back.map(\.id))
+                keepMarks = false
+                isZoomed = wasZoomed && !first.isFolder
+            }
         }
         showToast(String(localized: "元に戻しました"))
     }
@@ -927,8 +1172,9 @@ final class FolderModel {
             return
         }
         isZoomed = false
-        reload()
-        selection = items.first { $0.url.standardizedFileURL.path == url.standardizedFileURL.path }?.id
+        reload { [self] in
+            selection = items.first { $0.url.standardizedFileURL.path == url.standardizedFileURL.path }?.id
+        }
         showToast(String(localized: "“\(url.lastPathComponent)” を作成しました"))
     }
 
@@ -974,9 +1220,10 @@ final class FolderModel {
         }
         lastAction = .rename([(item.url, target)])
         let wasZoomed = isZoomed
-        reload()
-        selection = items.first { $0.url.standardizedFileURL.path == target.standardizedFileURL.path }?.id
-        isZoomed = wasZoomed && selection != nil
+        reload { [self] in
+            selection = items.first { $0.url.standardizedFileURL.path == target.standardizedFileURL.path }?.id
+            isZoomed = wasZoomed && selection != nil
+        }
     }
 
     /// フォルダのタイルへドラッグした画像を、そのフォルダへ移す（⌘Z で戻せる）。
@@ -988,6 +1235,7 @@ final class FolderModel {
             let path = url.standardizedFileURL.path
             // フォルダを自分自身や自分の中へは移さない
             return here.contains(path) && path != destPath && !destPath.hasPrefix(path + "/")
+                && url.deletingLastPathComponent().standardizedFileURL.path != destPath
         }
         guard !sources.isEmpty else { return false }
         let wasZoomed = isZoomed

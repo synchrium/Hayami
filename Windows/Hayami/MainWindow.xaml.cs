@@ -32,6 +32,7 @@ public partial class MainWindow : Window
         Crop.SelectionChanged += UpdateCropHint;
         Markup.StateChanged += UpdateMarkBar;
         // 選び直したら、そのタイルが見えるところまでスクロール
+        model.FilesChanging += StopVideo;
         model.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(FolderModel.UiScale)) ApplyUiScale();
@@ -45,7 +46,11 @@ public partial class MainWindow : Window
                 EndCrop();
                 if (!model.IsZoomed) EndMarkup();
                 if (model.IsZoomed) LoadZoomImage();
-                else ZoomImage.Source = null; // 大きな画像を持ちっぱなしにしない
+                else
+                {
+                    ZoomImage.Source = null; // 大きな画像を持ちっぱなしにしない
+                    StopVideo();
+                }
                 // 拡大中は後ろの一覧を見えなくする（Fluent の窓は背景が透けるので、上に色を塗るのではなく隠す）。
                 // Visibility で隠すとキーを受け取れなくなるので、透明にしてクリックも通さない
                 RowsView.Opacity = model.IsZoomed ? 0 : 1;
@@ -139,7 +144,8 @@ public partial class MainWindow : Window
         if (sender is FrameworkElement { ContextMenu: { } menu, DataContext: TileViewModel tile })
         {
             foreach (var item in menu.Items.OfType<FrameworkElement>().Where(i => Equals(i.Tag, "trash") || Equals(i.Tag, "image")))
-                item.Visibility = tile.IsFolder ? Visibility.Collapsed : Visibility.Visible;
+                item.Visibility = tile.IsFolder || (tile.IsVideo && Equals(item.Tag, "image"))
+                    ? Visibility.Collapsed : Visibility.Visible;
         }
         if (!suppressMenu) return;
         suppressMenu = false;
@@ -167,12 +173,16 @@ public partial class MainWindow : Window
     private void NewFolder() =>
         model.NewFolder(name => NameDialog.Ask(this, L.T("新しいフォルダー"), L.T("フォルダーの名前を入れてください。"), name, name.Length));
 
-    private void Rename() =>
+    private void Rename()
+    {
+       
         model.Rename((name, isFolder) =>
         {
             var ext = isFolder ? "" : Path.GetExtension(name);
             return NameDialog.Ask(this, L.T("名前の変更"), L.T("新しい名前を入れてください。"), name, name.Length - ext.Length);
         });
+        ResumeVideo();
+    }
 
     // MARK: - フォルダのタイルへドラッグ（Hayami の中で移動）
 
@@ -225,9 +235,12 @@ public partial class MainWindow : Window
                 ? L.F("“{0}” を完全に削除しますか？", Path.GetFileName(list[0].Path))
                 : L.F("{0} 個の項目を完全に削除しますか？", list.Count);
             message += "\n\n" + L.T("この場所にはごみ箱がありません。削除すると元に戻せません。");
-            return MessageBox.Show(this, message, "Hayami", MessageBoxButton.YesNo, MessageBoxImage.Warning,
-                                   MessageBoxResult.No) == MessageBoxResult.Yes;
+            var yes = MessageBox.Show(this, message, "Hayami", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                                      MessageBoxResult.No) == MessageBoxResult.Yes;
+            StopVideo();
+            return yes;
         });
+        ResumeVideo();
     }
 
     private void Tile_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -323,6 +336,63 @@ public partial class MainWindow : Window
         }
     }
 
+    // MARK: - 見出しへのドロップと、端での自動スクロール
+
+    private static HeaderViewModel? Header(object sender) => (sender as FrameworkElement)?.DataContext as HeaderViewModel;
+
+    private void Header_DragOver(object sender, DragEventArgs e)
+    {
+        if (Header(sender) is not { } header || !draggingInside || !e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            e.Effects = DragDropEffects.None;
+        }
+        else
+        {
+            e.Effects = (e.AllowedEffects & DragDropEffects.Move) != 0 ? DragDropEffects.Move : DragDropEffects.Copy;
+            header.IsDropTarget = true;
+        }
+        e.Handled = true;
+    }
+
+    private void Header_DragLeave(object sender, DragEventArgs e)
+    {
+        if (Header(sender) is { } header) header.IsDropTarget = false;
+    }
+
+    private void Header_Drop(object sender, DragEventArgs e)
+    {
+        if (Header(sender) is not { } header) return;
+        header.IsDropTarget = false;
+        if (!draggingInside || draggedPaths is not { } paths) return;
+        var destination = header.Folder;
+        // ドラッグが終わってから移す（DoDragDrop の中でファイルを動かさない）
+        Dispatcher.BeginInvoke(() => model.MoveInto(paths, destination));
+        e.Effects = DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    /// <summary>端から何ピクセルで送り始めるか・いちばん端での速さ（1 秒あたり）</summary>
+    private const double ScrollZone = 60, ScrollSpeed = 1200;
+    private DateTime lastAutoScroll;
+
+    /// <summary>
+    /// ドラッグ中、一覧の上下の端にあるあいだスクロールする（エクスプローラーと同じ動き）。
+    /// DragOver はマウスを止めていても繰り返し来るので、前回からの時間で送る量を決める
+    /// </summary>
+    private void RowsView_PreviewDragOver(object sender, DragEventArgs e)
+    {
+        if (FindChild<ScrollViewer>(RowsView) is not { } scroll) return;
+        var y = e.GetPosition(RowsView).Y;
+        var fromBottom = RowsView.ActualHeight - y;
+        var direction = y < ScrollZone ? -(ScrollZone - y) / ScrollZone
+            : fromBottom < ScrollZone ? (ScrollZone - fromBottom) / ScrollZone
+            : 0;
+        var now = DateTime.UtcNow;
+        var seconds = Math.Min((now - lastAutoScroll).TotalSeconds, 0.05);
+        lastAutoScroll = now;
+        if (direction != 0) scroll.ScrollToVerticalOffset(scroll.VerticalOffset + direction * ScrollSpeed * seconds);
+    }
+
     // MARK: - 拡大
 
     /// <summary>倍率。null なら窓に合わせる（TUI 版の f）、1 なら等倍（TUI 版の 0）</summary>
@@ -342,6 +412,18 @@ public partial class MainWindow : Window
         EndMarkup();
         var id = ++zoomLoadId;
         var path = tile.Item.Path;
+        if (tile.IsVideo)
+        {
+            EndCrop();
+            zoomSource = null;
+            ZoomImage.Source = null;
+            ZoomMessage.Visibility = Visibility.Collapsed;
+            zoomRotation = 0;
+            model.ZoomStatus = null;
+            StartVideo(path);
+            return;
+        }
+        StopVideo();
         BitmapSource? image = null;
         try
         {
@@ -835,6 +917,37 @@ public partial class MainWindow : Window
             case >= Key.NumPad1 and <= Key.NumPad9: model.OpenFavorite(key - Key.NumPad1); e.Handled = true; return;
         }
 
+        // 動画の拡大中：Shift+Space で再生 / 一時停止、Shift+← → で 10 秒。画像だけのキーは何もしない
+        if (model.IsZoomed && model.Selected is { IsVideo: true })
+        {
+            // ↑↓ で音量、m で音のオン / オフ。再生していないときの ↑↓ は、いつもどおり前後へ
+            if (player != null && !shift && key is Key.D0 or Key.NumPad0)
+            {
+                RestartVideo();
+                e.Handled = true;
+                return;
+            }
+            if (player != null && !shift && key is Key.Up or Key.Down or Key.M)
+            {
+                if (key == Key.M) ToggleMute();
+                else ChangeVolume(key == Key.Up ? 10 : -10);
+                e.Handled = true;
+                return;
+            }
+            if (shift && key is Key.Space or Key.Left or Key.Right)
+            {
+                if (key == Key.Space) TogglePlay();
+                else SeekVideo(key == Key.Left ? -10 : 10);
+                e.Handled = true;
+                return;
+            }
+            if (key is Key.R or Key.T or Key.E or Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract or Key.D0 or Key.NumPad0)
+            {
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (model.IsZoomed)
         {
             switch (key)
@@ -857,18 +970,17 @@ public partial class MainWindow : Window
             return;
         }
 
-        var columns = model.Columns;
         switch (key)
         {
             // Shift＋矢印で範囲を広げる（h j k l は Mac 版と同じく広げない）
             case Key.Left: model.MoveSelection(-1, extend: shift); break;
             case Key.Right: model.MoveSelection(1, extend: shift); break;
-            case Key.Up: model.MoveSelection(-columns, extend: shift); break;
-            case Key.Down: model.MoveSelection(columns, extend: shift); break;
+            case Key.Up: model.MoveRow(down: false, extend: shift); break;
+            case Key.Down: model.MoveRow(down: true, extend: shift); break;
             case Key.H: model.MoveSelection(-1); break;
             case Key.L: model.MoveSelection(1); break;
-            case Key.K: model.MoveSelection(-columns); break;
-            case Key.J: model.MoveSelection(columns); break;
+            case Key.K: model.MoveRow(down: false); break;
+            case Key.J: model.MoveRow(down: true); break;
             case Key.Enter or Key.Space: model.Zoom(); break;
             case Key.Escape: model.ClearSelection(); break;
             case Key.R: model.Reload(); break;
@@ -887,15 +999,22 @@ public partial class MainWindow : Window
         if (row < 0) return;
         Dispatcher.BeginInvoke(() =>
         {
-            // まだ作られていない（画面の外の）行なら、先に作らせる
-            if (RowsView.ItemContainerGenerator.ContainerFromIndex(row) is not FrameworkElement container)
-            {
-                FindRowsPanel()?.BringIndexIntoViewPublic(row);
-                RowsView.UpdateLayout();
-                container = (FrameworkElement)RowsView.ItemContainerGenerator.ContainerFromIndex(row);
-            }
-            container?.BringIntoView();
+            if (row > 0 && model.Rows[row - 1] is HeaderViewModel) BringRowIntoView(row - 1);
+            BringRowIntoView(row);
         }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void BringRowIntoView(int row)
+    {
+        if (row >= model.Rows.Count) return;
+        // まだ作られていない（画面の外の）行なら、先に作らせる
+        if (RowsView.ItemContainerGenerator.ContainerFromIndex(row) is not FrameworkElement container)
+        {
+            FindRowsPanel()?.BringIndexIntoViewPublic(row);
+            RowsView.UpdateLayout();
+            container = (FrameworkElement)RowsView.ItemContainerGenerator.ContainerFromIndex(row);
+        }
+        container?.BringIntoView();
     }
 
     private VirtualizingStackPanel? FindRowsPanel() => FindChild<VirtualizingStackPanel>(RowsView);
@@ -1061,6 +1180,13 @@ public partial class MainWindow : Window
             var item = new MenuItem { Header = option.Title, IsCheckable = true, IsChecked = model.SortOrder == option.Order };
             item.Click += (_, _) => model.SortOrder = option.Order;
             menu.Items.Add(item);
+        }
+        if (model.IncludesSubfolders)
+        {
+            menu.Items.Add(new Separator());
+            var separate = new MenuItem { Header = L.T("フォルダの見出しで区切る"), IsCheckable = true, IsChecked = model.SeparatesFolders };
+            separate.Click += (_, _) => model.SeparatesFolders = !model.SeparatesFolders;
+            menu.Items.Add(separate);
         }
         menu.Closed += (_, _) => RowsView.Focus();
         menu.IsOpen = true;

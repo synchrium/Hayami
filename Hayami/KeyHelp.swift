@@ -56,6 +56,13 @@ struct KeyHelpView: View {
             Row(keys: "t", ja: "トリミングを始める", en: "Start cropping"),
             Row(keys: "e", ja: "書き込みを始める", en: "Start marking up"),
         ]),
+        Section(ja: "動画の拡大中", en: "Playing a video", rows: [
+            Row(keys: "⇧Space", ja: "再生 / 一時停止", en: "Play / pause"),
+            Row(keys: "⇧←   ⇧→", ja: "10 秒戻る / 進む", en: "Back / forward 10 seconds"),
+            Row(keys: "↑   ↓", ja: "音量を上げる / 下げる", en: "Volume up / down"),
+            Row(keys: "m", ja: "音のオン / オフ", en: "Sound on / off"),
+            Row(keys: "0", ja: "最初から", en: "Start over"),
+        ]),
         Section(ja: "書き込み中", en: "Marking up", rows: [
             Row(keys: "n   r   o   a   t", ja: "番号 / 四角 / 丸 / 矢印 / 文字", en: "Number / box / oval / arrow / text"),
             Row(keys: "0-9   +   -", ja: "選んだ番号（なければ次の番号）を変える", en: "Change the selected (or next) number"),

@@ -29,7 +29,7 @@ public partial class MainWindow
 
     private void StartMarkup()
     {
-        if (!model.IsZoomed || IsMarking || model.Selected is not { IsFolder: false } tile) return;
+        if (!model.IsZoomed || IsMarking || model.Selected is not { IsFolder: false, IsVideo: false } tile) return;
         EndCrop();
         var path = tile.Item.Path;
         BitmapSource? image;
@@ -300,6 +300,7 @@ public partial class MainWindow
     protected override void OnClosing(CancelEventArgs e)
     {
         EndMarkup();
+        StopVideo();
         base.OnClosing(e);
     }
 }

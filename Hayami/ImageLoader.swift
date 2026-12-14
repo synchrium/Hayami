@@ -7,6 +7,7 @@
 //  Copyright (C) 2026  synchrium
 //
 
+import AVFoundation
 import AppKit
 import CoreLocation
 import ImageIO
@@ -61,6 +62,25 @@ enum ImageLoader {
             parts.append(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
         }
         return parts.joined(separator: "・")
+    }
+
+    /// 動画の長さと画素。VOB の長さは全部読まないと分からないので出さない
+    nonisolated static func videoSection(for url: URL) async -> Section? {
+        let asset = AVURLAsset(url: url)
+        var seconds = (try? await asset.load(.duration))?.seconds
+        if seconds == nil { seconds = await FFmpegFallback.duration(url) }
+        var rows: [Row] = []
+        if let seconds, seconds.isFinite, url.pathExtension.lowercased() != "vob" {
+            let s = Int(seconds.rounded())
+            let text = s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                                 : String(format: "%d:%02d", s / 60, s % 60)
+            rows.append(Row(label: String(localized: "長さ"), value: text))
+        }
+        if let track = try? await asset.loadTracks(withMediaType: .video).first,
+           let size = try? await track.load(.naturalSize) {
+            rows.append(Row(label: String(localized: "画素"), value: "\(Int(size.width)) × \(Int(size.height))"))
+        }
+        return rows.isEmpty ? nil : Section(title: String(localized: "動画"), rows: rows)
     }
 
     nonisolated static func info(for url: URL) -> Info {

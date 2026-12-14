@@ -70,6 +70,9 @@ On both, the single keys `y` (image), `Y` (file), and `c` (path) work too.
 - **Favorite folders** — add folders you use often with ⌘D / Ctrl+D, and open them with **keys 1–9**
 - **Sort as you look** — press **⇧1–9** / **Shift+1–9** to move the selected images into that favorite folder (since v0.4)
 - **Folders inside folders** — subfolders appear as tiles at the top. Open them and go back up; the current location is shown at the bottom (Mac) or the top (Windows) of the window
+- **Include subfolders** — the stacked-squares button in the toolbar lists images from the folders inside, too. Group them under a heading per folder, or mix them all. Drag onto a heading to move images into that folder (since v0.8)
+- **Videos in the grid** — videos show ▶ and their length. Filter with **All / Photos / Videos** (since v0.8)
+- **Play videos** — in the large view. **Shift+Space** pauses, **Shift+← →** skips 10 seconds, **↑ ↓** changes the volume and **m** turns sound on / off (remembered). Videos of a minute or longer **resume where you left off** (press **0** to start over). The video file is never changed (since v0.8; [some formats need extra software](#what-you-need-to-play-videos))
 - **Zoom** — see one image large; step through the folder, zoom in and out, view at actual size, or **rotate it for viewing** (the file is not changed)
 - **Info** — file size, dimensions, dates, camera details (EXIF), location (GPS) with **Open in Maps**, and text embedded in PNGs
 - **Sort** — newest, oldest, by name, or by name reversed
@@ -89,6 +92,15 @@ On both, the single keys `y` (image), `Y` (file), and `c` (path) work too.
 
 - **Mac**: macOS 14 Sonoma or later, with Apple silicon or an Intel processor
 - **Windows**: Windows 11 (x64 or Arm). You do not need to install .NET — everything it needs is inside the exe
+
+### What you need to play videos
+
+Nothing extra is needed to list videos. To play them inside Hayami (not included — install only if you want it):
+
+- **Windows**: install [VLC](https://www.videolan.org/), **the same kind as your Hayami**: **64-bit (x64)** on most PCs, ARM64 if you use the Arm version of Hayami. The VLC site may offer the 32-bit installer, so check. Without VLC you can still open videos in your default app
+- **Mac**: mp4, mov and similar play as they are. Formats macOS can’t read, such as mpg / VOB from DVD camcorders or AVCHD (MTS), play if [ffmpeg](https://ffmpeg.org/) is installed (`brew install ffmpeg` with Homebrew)
+
+Whether a video plays depends on its format.
 
 ### Tested setups
 
@@ -208,6 +220,10 @@ Keys without ⌘ / Ctrl are the same on the Mac and on Windows.
 | Esc | Clear the selection | Back to the grid |
 | delete / Backspace | Go up a folder | Back to the grid |
 | `y` / `Y` / `c` | Copy the image / file / path | Same |
+| Shift+Space | | Play / pause a video |
+| Shift+← → | | Skip a video 10 seconds back / forward |
+| `0` | | Start the video over |
+| ↑ ↓ / `m` | | Video volume / sound on or off (on a video, ↑ ↓ change the volume instead of moving) |
 | `o` | Open in the default app | Open in the default app |
 | `i` | Show / hide info | Show / hide info |
 | `s` / `S` | Next / previous sort order | Next / previous sort order |
@@ -290,6 +306,8 @@ Windows/Scripts/build-dist.sh
 ## License
 
 [MIT License](LICENSE).
+
+The Windows version uses [LibVLCSharp](https://code.videolan.org/videolan/LibVLCSharp) (LGPL-2.1-or-later) to play videos. See [THIRD-PARTY-NOTICES](Windows/THIRD-PARTY-NOTICES.txt).
 
 Hayami is provided "as is", without warranty of any kind. The author is not liable for any damages arising from its use.
 See [LICENSE](LICENSE) for details.

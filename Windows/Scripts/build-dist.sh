@@ -7,7 +7,7 @@
 # デバッグ情報を入れずにビルドし、最後に中身を探して確かめる。
 #
 # 使い方: Windows/Scripts/build-dist.sh
-# できるもの: Windows/dist/Hayami-<バージョン>-windows-x64.zip と -arm64.zip（中身は Hayami.exe と LICENSE）
+# できるもの: Windows/dist/Hayami-<バージョン>-windows-x64.zip と -arm64.zip（中身は Hayami.exe と LICENSE・THIRD-PARTY-NOTICES.txt）
 #
 set -euo pipefail
 
@@ -56,6 +56,7 @@ for RID in x64 arm64; do
     mkdir -p "$PKG"
     cp "$OUT/Hayami.exe" "$PKG/"
     cp ../LICENSE "$PKG/LICENSE.txt"
+    cp THIRD-PARTY-NOTICES.txt "$PKG/"
     (cd "$DIST" && zip -qr -X "Hayami-$SHORT-windows-$RID.zip" "Hayami-$SHORT-windows-$RID")
     rm -rf "$OUT" "$CHECK" "$PKG"
 done

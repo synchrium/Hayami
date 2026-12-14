@@ -64,7 +64,11 @@ struct InfoView: View {
         .task(id: item) {
             info = nil
             guard let url = item?.url else { return }
-            info = await Task.detached(priority: .userInitiated) { ImageLoader.info(for: url) }.value
+            var loaded = await Task.detached(priority: .userInitiated) { ImageLoader.info(for: url) }.value
+            if item?.isVideo == true, let video = await ImageLoader.videoSection(for: url) {
+                loaded.sections.append(video)
+            }
+            if !Task.isCancelled { info = loaded }
         }
     }
 }

@@ -21,6 +21,9 @@ struct ContentView: View {
     @State private var lastG: Date?
     /// 画像をドラッグして重ねているフォルダのタイル（枠を出す）
     @State private var dropTarget: ImageItem.ID?
+    /// 一覧の ⌘＋スクロールの見張りと、ピンチを始めたときのタイルの大きさ
+    @State private var tileWheelMonitor: Any?
+    @State private var tilePinchBase: Double?
 
     /// タイルの画像の大きさ（スライダー・⌘＋ ⌘− ・z / Z で変える）
     private var side: CGFloat { model.tileSize }
@@ -36,7 +39,13 @@ struct ContentView: View {
                     MarkupView(session: session, model: model)
                         .id(ObjectIdentifier(session))
                 } else {
-                    ZoomView(item: item, zoom: zoom, model: model)
+                    Group {
+                        if item.isVideo {
+                            VideoView(url: item.url).id(item.url)
+                        } else {
+                            ZoomView(item: item, zoom: zoom, model: model)
+                        }
+                    }
                         .onTapGesture(count: 2) { closeZoom() }
                         .transition(.opacity)
                 }
@@ -52,6 +61,11 @@ struct ContentView: View {
             model.appearance.apply()
             // 窓ができあがってからでないとフォーカスが入らないことがあるので、ひと呼吸おく
             Task { focused = true }
+            watchTileWheel()
+        }
+        .onDisappear {
+            if let tileWheelMonitor { NSEvent.removeMonitor(tileWheelMonitor) }
+            tileWheelMonitor = nil
         }
         .onKeyPress(phases: [.down, .repeat]) { press in handleKey(press) }
         // 書き込みを終えたら、キーを一覧・拡大表示に戻す
@@ -158,7 +172,12 @@ struct ContentView: View {
             let index = (list.firstIndex(of: item) ?? 0) + 1
             return "\(index) / \(list.count)　\(item.url.lastPathComponent)"
         }
-        var parts = [String(localized: "\(model.images.count) 枚")]
+        let videos = model.images.filter(\.isVideo).count
+        var parts: [String] = []
+        if model.images.count > videos || videos == 0 { parts.append(String(localized: "\(model.images.count - videos) 枚")) }
+        if videos > 0 { parts.append(String(localized: "動画 \(videos) 本")) }
+        if model.isLoading { parts.append(String(localized: "読み込み中…")) }
+        if model.includesSubfolders, model.truncated { parts.append(String(localized: "多すぎるので一部だけ表示")) }
         let folders = model.items.count - model.images.count
         if folders > 0 { parts.append(String(localized: "フォルダ \(folders) 個")) }
         if model.marked.count > 1 { parts.append(String(localized: "\(model.marked.count) 枚を選択")) }
@@ -170,7 +189,7 @@ struct ContentView: View {
         if let summary = model.selectedSummary, !summary.isEmpty { parts.append(summary) }
         if let session = model.markup {
             parts.append("\(session.percent)%")
-        } else if model.isZoomed {
+        } else if model.isZoomed, model.selectedItem?.isVideo != true {
             parts.append("\(Int((zoom.current * 100).rounded()))%")
             if zoom.rotation != 0 { parts.append("\(zoom.rotation * 90)°") }
         }
@@ -187,7 +206,10 @@ struct ContentView: View {
                 Button("フォルダを開く…") { model.chooseFolder() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity) // 窓いっぱいに広げて、パスバーとステータスバーを下に置く
-        } else if model.items.isEmpty {
+        } else if model.items.isEmpty && model.isLoading {
+            ProgressView("読み込んでいます…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.items.isEmpty && model.groups.isEmpty && model.mediaFilter == .all {
             ContentUnavailableView {
                 Label("画像がありません", systemImage: "photo.on.rectangle")
             } description: {
@@ -228,6 +250,20 @@ struct ContentView: View {
                 .padding(.horizontal, 6)
                 .help("タイルの大きさ")
             }
+        }
+        if #available(macOS 26.0, *) { ToolbarSpacer(.fixed) }
+        ToolbarItemGroup {
+            Toggle(isOn: Bindable(model).includesSubfolders) {
+                Label("サブフォルダも表示", systemImage: "square.stack.3d.down.right")
+            }
+            .help("サブフォルダも表示")
+            Picker("表示するもの", selection: Bindable(model).mediaFilter) {
+                ForEach(MediaFilter.allCases) { filter in
+                    Text(filter.title).tag(filter)
+                }
+            }
+            .pickerStyle(.segmented)
+            .help("表示するもの")
             Menu {
                 Picker("並び順", selection: Bindable(model).sortOrder) {
                     ForEach(SortOrder.allCases) { order in
@@ -235,6 +271,10 @@ struct ContentView: View {
                     }
                 }
                 .pickerStyle(.inline)
+                if model.includesSubfolders {
+                    Divider()
+                    Toggle("フォルダの見出しで区切る", isOn: Bindable(model).separatesFolders)
+                }
             } label: {
                 Label("並び順", systemImage: "arrow.up.arrow.down")
             }
@@ -263,12 +303,30 @@ struct ContentView: View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: side + 16), spacing: spacing)],
                           spacing: spacing) {
-                    ForEach(model.items) { item in
-                        tile(item)
+                    ForEach(model.groups) { group in
+                        Section {
+                            ForEach(group.items) { item in
+                                tile(item)
+                            }
+                        } header: {
+                            if model.includesSubfolders, model.separatesFolders {
+                                GroupHeader(group: group, rootName: model.folder?.lastPathComponent ?? "")
+                            }
+                        }
                     }
                 }
                 .padding(padding)
             }
+            // トラックパッドのピンチでも、タイルを大きく / 小さく
+            .simultaneousGesture(
+                MagnifyGesture()
+                    .onChanged { value in
+                        guard !model.isZoomed else { return }
+                        if tilePinchBase == nil { tilePinchBase = model.tileSize }
+                        setTileSize((tilePinchBase ?? 180) * value.magnification)
+                    }
+                    .onEnded { _ in tilePinchBase = nil }
+            )
             // すき間をクリックしたら選択を外す
             .background(Color.clear.contentShape(Rectangle()).onTapGesture { model.clearSelection() })
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
@@ -283,7 +341,7 @@ struct ContentView: View {
         TileView(item: item, side: side, isSelected: model.isMarked(item),
                  isCurrent: model.selection == item.id && model.marked.count > 1)
             .id(item.id)
-            .help(item.url.lastPathComponent)
+            .help(item.group.isEmpty ? item.url.lastPathComponent : "\(item.group) / \(item.url.lastPathComponent)")
             .onTapGesture(count: 2) {
                 model.selection = item.id
                 model.zoom()
@@ -297,10 +355,12 @@ struct ContentView: View {
             // フォルダのタイルへ画像をドラッグすると、その中へ移す
             .modifier(FolderDropTarget(item: item, dropTarget: $dropTarget))
             .contextMenu {
-                Button("画像をコピー") { model.copyImage(item) }
+                if !item.isVideo {
+                    Button("画像をコピー") { model.copyImage(item) }
+                }
                 Button("ファイルをコピー") { model.copyFile(item) }
                 Button("パスをコピー") { model.copyPath(item) }
-                if !item.isFolder {
+                if !item.isFolder, !item.isVideo {
                     Divider()
                     Button("影を付けてコピー") { model.copyImageWithShadow(item) }
                     Button("影を付けて保存") { model.saveWithShadow(item) }
@@ -326,6 +386,14 @@ struct ContentView: View {
         return max(1, Int((available + spacing) / (side + 16 + spacing)))
     }
 
+    private func moveRow(down: Bool, extend: Bool = false) {
+        if model.includesSubfolders {
+            model.moveRow(down: down, columns: columnCount, extend: extend)
+        } else {
+            model.moveSelection(by: down ? columnCount : -columnCount, extend: extend)
+        }
+    }
+
     private func startDrag(_ item: ImageItem) {
         // 選んでいない画像をつかんだら、Finder と同じくその 1 枚だけを選び直す
         if !model.isMarked(item) { model.selection = item.id }
@@ -337,6 +405,32 @@ struct ContentView: View {
     private func closeZoom() {
         model.isZoomed = false
         focused = true
+    }
+
+    // MARK: - タイルの大きさ
+
+    /// ⌘ を押しながらホイール（またはトラックパッドの 2 本指）で、タイルを大きく / 小さく。
+    /// 拡大中は画像の倍率（ZoomView が受け取る）
+    private func watchTileWheel() {
+        guard tileWheelMonitor == nil else { return }
+        tileWheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            guard event.modifierFlags.contains(.command), !model.isZoomed, model.markup == nil,
+                  event.window?.attachedSheet == nil, event.window === NSApp.mainWindow else { return event }
+            let delta = event.scrollingDeltaY
+            if delta != 0 {
+                if event.hasPreciseScrollingDeltas {
+                    setTileSize(model.tileSize * exp(delta * 0.005))
+                } else {
+                    model.stepTileSize(larger: delta > 0)
+                }
+            }
+            return nil
+        }
+    }
+
+    private func setTileSize(_ size: Double) {
+        let range = FolderModel.tileSizeRange
+        model.tileSize = min(max(size, range.lowerBound), range.upperBound)
     }
 
     // MARK: - キー
@@ -411,6 +505,29 @@ struct ContentView: View {
             if press.key == .escape || press.characters == "t" { zoom.endCrop(); return .handled }
         }
 
+        // 動画の拡大中：⇧Space で再生 / 一時停止、⇧← ⇧→ で 10 秒、↑↓ で音量、m で音のオン / オフ。画像だけのキーは何もしない
+        if model.isZoomed, model.selectedItem?.isVideo == true {
+            // 再生していないとき（開けない・準備中）の ↑↓ は、いつもどおり前後へ
+            if model.videoPlayer != nil {
+                switch press.key {
+                case .upArrow: model.changeVideoVolume(by: 0.1); return .handled
+                case .downArrow: model.changeVideoVolume(by: -0.1); return .handled
+                default: break
+                }
+                if press.characters == "m" { model.toggleVideoMute(); return .handled }
+                if press.characters == "0" { model.restartVideo(); return .handled }
+            }
+            if press.modifiers.contains(.shift) {
+                switch press.key {
+                case .space: model.togglePlay(); return .handled
+                case .leftArrow: model.seekVideo(by: -10); return .handled
+                case .rightArrow: model.seekVideo(by: 10); return .handled
+                default: break
+                }
+            }
+            if ["r", "R", "t", "e", "+", "=", ";", "-", "0", "f"].contains(press.characters) { return .handled }
+        }
+
         if model.isZoomed {
             switch press.key {
             case .leftArrow, .upArrow: model.moveImage(by: -1); return .handled
@@ -442,8 +559,8 @@ struct ContentView: View {
         switch press.key {
         case .leftArrow: model.moveSelection(by: -1, extend: extend); return .handled
         case .rightArrow: model.moveSelection(by: 1, extend: extend); return .handled
-        case .upArrow: model.moveSelection(by: -columnCount, extend: extend); return .handled
-        case .downArrow: model.moveSelection(by: columnCount, extend: extend); return .handled
+        case .upArrow: moveRow(down: false, extend: extend); return .handled
+        case .downArrow: moveRow(down: true, extend: extend); return .handled
         case .return, .space: model.zoom(); return .handled
         case .escape: model.clearSelection(); return .handled
         default: break
@@ -452,8 +569,8 @@ struct ContentView: View {
         switch press.characters {
         case "h": model.moveSelection(by: -1)
         case "l": model.moveSelection(by: 1)
-        case "k": model.moveSelection(by: -columnCount)
-        case "j": model.moveSelection(by: columnCount)
+        case "k": moveRow(down: false)
+        case "j": moveRow(down: true)
         case "r": model.reload()
         case "z": model.stepTileSize(larger: true)
         case "Z": model.stepTileSize(larger: false)
@@ -479,6 +596,31 @@ struct ContentView: View {
                 .padding(.bottom, 20)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+    }
+}
+
+/// サブフォルダも出すときの見出し。画像をドロップすると、そのフォルダへ移す（⌘Z で戻せる）
+private struct GroupHeader: View {
+    @Environment(FolderModel.self) private var model
+    let group: ItemGroup
+    let rootName: String
+    @State private var targeted = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: targeted ? "folder.fill" : "folder")
+            Text(group.name.isEmpty ? rootName : group.name)
+            Text("\(group.items.count)").foregroundStyle(.secondary)
+            VStack { Divider() }
+        }
+        .uiFont(.callout, weight: .semibold)
+        .padding(.vertical, 6).padding(.horizontal, 6)
+        .padding(.top, 4)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(targeted ? 0.25 : 0)))
+        .contentShape(Rectangle())
+        .dropDestination(for: URL.self) { urls, _ in
+            model.move(DragSource.shared.originals(urls), into: group.folder)
+        } isTargeted: { targeted = $0 }
     }
 }
 

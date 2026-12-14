@@ -101,6 +101,9 @@ struct HayamiApp: App {
                 .disabled(model.items.isEmpty)
                 Button(model.showInfo ? "詳細を隠す" : "詳細を表示") { model.showInfo.toggle() }
                     .keyboardShortcut("i")
+                Toggle("サブフォルダも表示", isOn: Bindable(model).includesSubfolders)
+                Toggle("フォルダの見出しで区切る", isOn: Bindable(model).separatesFolders)
+                    .disabled(!model.includesSubfolders)
                 Picker("並び順", selection: Bindable(model).sortOrder) {
                     ForEach(SortOrder.allCases) { order in
                         Text(order.title).tag(order)

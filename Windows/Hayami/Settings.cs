@@ -12,12 +12,21 @@ using System.Text.Json.Serialization;
 namespace Hayami;
 
 /// <summary>次の起動でも覚えておく設定（Mac 版の UserDefaults に当たる）。%APPDATA%\Hayami\settings.json</summary>
+public sealed record VideoPosition(string Path, double Seconds);
+
 public sealed class Settings
 {
     public string? LastFolder { get; set; }
     public SortOrder SortOrder { get; set; } = SortOrder.Newest;
     public double TileSize { get; set; } = 180;
     public bool ShowInfo { get; set; }
+    /// <summary>サブフォルダも出すとき、フォルダの見出しで区切る</summary>
+    public bool SeparatesFolders { get; set; } = true;
+    /// <summary>動画の音量（0〜100）と、音を消しているか</summary>
+    public int VideoVolume { get; set; } = 100;
+    public bool VideoMuted { get; set; }
+    /// <summary>長い動画の、途中でやめた位置（新しい順）</summary>
+    public List<VideoPosition> VideoPositions { get; set; } = [];
     /// <summary>外観：System（Windows に合わせる）・Light・Dark</summary>
     public string Theme { get; set; } = "System";
     /// <summary>画面の大きさ（詳細の欄・ツールバー・ステータスバー・タイルの名前。Ctrl+Alt+＋ − 0）</summary>

@@ -19,6 +19,21 @@ public sealed class TileViewModel(ImageItem item, double side) : ObservableObjec
     /// <summary>フォルダはエクスプローラーと同じ表示名（Screenshots → スクリーンショット）</summary>
     public string Name { get; } = item.IsFolder ? KnownFolders.DisplayName(item.Path) : item.Name;
     public bool IsFolder => Item.IsFolder;
+    public bool IsVideo => Item.IsVideo;
+
+    private string? durationText;
+    /// <summary>動画の長さ（「23:22」。分からなければ空）</summary>
+    public string? DurationText { get => durationText; private set => Set(ref durationText, value); }
+
+    private bool durationChecked;
+
+    private async void CheckDuration()
+    {
+        if (durationChecked || !IsVideo) return;
+        durationChecked = true;
+        var path = Item.Path;
+        DurationText = await Task.Run(() => VideoInfo.DurationText(path));
+    }
 
     private double side = side;
     /// <summary>タイルの画像の大きさ</summary>
@@ -75,6 +90,7 @@ public sealed class TileViewModel(ImageItem item, double side) : ObservableObjec
         attached++;
         RequestIfNeeded();
         CheckMarks();
+        CheckDuration();
     }
 
     /// <summary>タイルが画面から消えた。見えなくなったら縮小画像を手放す</summary>
@@ -126,3 +142,14 @@ public sealed class TileViewModel(ImageItem item, double side) : ObservableObjec
 
 /// <summary>タイルの 1 行。見えている行だけを作ることで、何千枚あっても軽く動く</summary>
 public sealed record RowViewModel(IReadOnlyList<TileViewModel> Tiles);
+
+/// <summary>サブフォルダも出すときの見出しの行。画像をドロップすると、そのフォルダへ移す</summary>
+public sealed class HeaderViewModel(string title, int count, string folder) : ObservableObject
+{
+    public string Title { get; } = title;
+    public int Count { get; } = count;
+    public string Folder { get; } = folder;
+
+    private bool isDropTarget;
+    public bool IsDropTarget { get => isDropTarget; set => Set(ref isDropTarget, value); }
+}
