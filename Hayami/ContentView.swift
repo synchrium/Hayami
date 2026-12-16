@@ -14,6 +14,7 @@ struct ContentView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.uiScale) private var uiScale
     @FocusState private var focused: Bool
+    @FocusState private var favoriteFilterFocused: Bool
     /// 拡大の倍率と回転（メニューの ⌘R ⌘L からも回せるよう、モデルが持つ）
     private var zoom: ZoomState { model.zoomState }
     @State private var gridWidth: CGFloat = 800
@@ -75,6 +76,7 @@ struct ContentView: View {
             Task { focused = true }
         }
         .onChange(of: model.selection) { _, _ in zoom.reset() }
+        .overlay { if model.showFavoritePopup { favoritePopup } }
         .overlay(alignment: .bottom) { toast }
         .animation(.easeOut(duration: 0.2), value: model.toast)
         // タイトルはフォルダか画像の名前だけ（数などは窓の下のステータスバーへ）
@@ -278,6 +280,10 @@ struct ContentView: View {
             } label: {
                 Label("並び順", systemImage: "arrow.up.arrow.down")
             }
+            Button { model.capture() } label: {
+                Label("撮る", systemImage: "camera")
+            }
+            .help("スクリーンショットを撮る（x。Space で窓に切り替え）")
             Button { model.reload() } label: {
                 Label("読み直す", systemImage: "arrow.clockwise")
             }
@@ -441,6 +447,8 @@ struct ContentView: View {
 
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
         guard press.modifiers.isDisjoint(with: [.command, .option, .control]) else { return .ignored }
+        // お気に入りの一覧が出ているときは、ここで全部受ける（後ろの画面を動かさない）
+        if model.showFavoritePopup { return handleFavoritePopupKey(press) }
         // 書き込み中のキーは、書き込みの画面が受け取る
         if let session = model.markup {
             session.view?.takeFocus()
@@ -482,8 +490,19 @@ struct ContentView: View {
             return .handled
         }
 
+        // ⇧＋0：選んでいる画像を撮影の保存先へ（0 はキーボードの 29、テンキーは 82）
+        if press.modifiers.contains(.shift), let event = NSApp.currentEvent, event.type == .keyDown,
+           event.keyCode == 29 || event.keyCode == 82 {
+            model.moveToCaptureFolder()
+            return .handled
+        }
+
         // どちらの画面でも使うキー
         switch press.characters {
+        // 撮影の保存先へ（拡大中の 0 は「最初から」などに使うので、一覧のときだけ）
+        case "0" where !model.isZoomed: model.openCaptureFolder(); return .handled
+        case "x": model.capture(); return .handled   // 撮る
+        case "b": model.openFavoritePopup(); return .handled   // お気に入りの一覧
         case "y": model.copyImage(); return .handled
         case "Y": model.copyFile(); return .handled
         case "c": model.copyPath(); return .handled
@@ -574,9 +593,105 @@ struct ContentView: View {
         case "r": model.reload()
         case "z": model.stepTileSize(larger: true)
         case "Z": model.stepTileSize(larger: false)
+        case "v": model.cycleMediaFilter()                 // すべて → 写真 → 動画
+        case "V": model.cycleMediaFilter(forward: false)
+        case "u": model.includesSubfolders.toggle()        // サブフォルダも表示
         default: return .ignored
         }
         return .handled
+    }
+
+    /// お気に入りの一覧が出ているときのキー
+    private func handleFavoritePopupKey(_ press: KeyPress) -> KeyPress.Result {
+        // 絞り込みの入力欄が受け取る（esc・↑↓・Return は入力欄の側で扱う）
+        if model.isFavoriteFiltering { return .ignored }
+        if press.phase == .repeat, press.characters != "j", press.characters != "k",
+           press.key != .upArrow, press.key != .downArrow { return .handled }
+        let shift = press.modifiers.contains(.shift)
+        switch press.key {
+        case .escape: model.closeFavoritePopup(); return .handled
+        case .return: model.chooseSelectedFavorite(move: shift); return .handled
+        case .downArrow: model.moveFavoriteIndex(by: 1); return .handled
+        case .upArrow: model.moveFavoriteIndex(by: -1); return .handled
+        default: break
+        }
+        // ⇧＋数字は、文字ではなくキーの位置で見る（JIS と US で違うため）
+        if shift, let event = NSApp.currentEvent, event.type == .keyDown {
+            let number = Self.digitKeyCodes[event.keyCode] ?? (event.keyCode == 29 || event.keyCode == 82 ? 0 : nil)
+            if let number, let entry = model.favoriteEntries.first(where: { $0.number == "\(number)" }) {
+                model.chooseFavorite(entry, move: true)
+            }
+            return .handled
+        }
+        switch press.characters {
+        case "j": model.moveFavoriteIndex(by: 1)
+        case "k": model.moveFavoriteIndex(by: -1)
+        case "/":
+            model.isFavoriteFiltering = true
+            favoriteFilterFocused = true
+        case "0", "1", "2", "3", "4", "5", "6", "7", "8", "9":
+            if let entry = model.favoriteEntries.first(where: { $0.number == press.characters }) {
+                model.chooseFavorite(entry, move: false)
+            }
+        default: break
+        }
+        return .handled
+    }
+
+    /// 真ん中に出すお気に入りの一覧
+    private var favoritePopup: some View {
+        let entries = model.favoriteEntries
+        return ZStack {
+            Color.black.opacity(0.35).ignoresSafeArea()
+                .onTapGesture { model.closeFavoritePopup(); focused = true }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("お気に入り").font(.headline).padding(.leading, 2)
+                if model.isFavoriteFiltering {
+                    TextField("絞り込み", text: Bindable(model).favoriteFilter)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($favoriteFilterFocused)
+                        .onChange(of: model.favoriteFilter) { _, _ in model.favoriteIndex = 0 }
+                        .onKeyPress(.escape) { model.endFavoriteFilter(); focused = true; return .handled }   // 絞り込みだけやめる
+                        .onKeyPress(.downArrow) { model.moveFavoriteIndex(by: 1); return .handled }
+                        .onKeyPress(.upArrow) { model.moveFavoriteIndex(by: -1); return .handled }
+                        .onKeyPress(.return) {
+                            model.chooseSelectedFavorite(move: NSEvent.modifierFlags.contains(.shift)); focused = true
+                            return .handled
+                        }
+                }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(Array(entries.enumerated()), id: \.element.id) { position, entry in
+                                HStack(spacing: 8) {
+                                    Text(entry.number).foregroundStyle(.secondary).frame(width: 22, alignment: .leading)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(entry.name)
+                                        Text(entry.url.path).font(.caption).foregroundStyle(.secondary)
+                                            .lineLimit(1).truncationMode(.middle)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 8).padding(.vertical, 5)
+                                .background(position == model.favoriteIndex ? Color.accentColor.opacity(0.3) : .clear,
+                                            in: RoundedRectangle(cornerRadius: 6))
+                                .contentShape(Rectangle())
+                                .onTapGesture { model.chooseFavorite(entry, move: false); focused = true }
+                                .id(position)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 360)
+                    .onChange(of: model.favoriteIndex) { _, index in proxy.scrollTo(index) }
+                }
+                Text("j k ↑↓ 選ぶ   Return 開く   ⇧Return 画像を移す   0〜9 すぐ行く   / 絞り込み   esc やめる")
+                    .font(.caption).foregroundStyle(.secondary).padding(.leading, 2).padding(.top, 4)
+            }
+            .padding(14)
+            .frame(minWidth: 440, maxWidth: 640)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
+        }
     }
 
     /// delete キー（⌫）。Mac のキーボードからは U+007F で来るので、SwiftUI の .delete（U+0008）と両方を見る
@@ -659,8 +774,11 @@ struct FavoritesMenuItems: View {
         }
         .keyboardShortcut("d")
         .disabled(model.folder == nil)
+        Divider()
+        Button("撮影の保存先：\(FileManager.default.displayName(atPath: model.captureFolder.path))（0）") {
+            model.openCaptureFolder()
+        }
         if !model.favorites.isEmpty {
-            Divider()
             ForEach(model.favorites.indices, id: \.self) { index in
                 Button(model.favoriteTitle(at: index)) { model.openFavorite(at: index) }
             }

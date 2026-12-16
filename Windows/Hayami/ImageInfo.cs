@@ -202,7 +202,10 @@ public sealed class ImageInfo
         {
             foreach (var (key, text) in PngText.Read(path))
             {
-                if (text.Length > 0) rows.Add(new(key, text));
+                if (text.Length == 0) continue;
+                // XMP（iPhone のスクリーンショットなどに入っている XML）は、読みやすい項目にする（Mac と同じ見え方）
+                if (key == "XML:com.adobe.xmp") rows.AddRange(XmpRows.Read(text).Select(x => new InfoRow(x.Label, x.Value)));
+                else rows.Add(new(key, text));
             }
         }
         catch
@@ -267,6 +270,50 @@ public sealed class ImageInfo
 
     [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr StrFormatByteSizeW(long size, StringBuilder buffer, int bufferSize);
+}
+
+/// <summary>
+/// XMP（XML）から、人が読む項目だけを取り出す。Mac の詳細の欄と同じ名前（Title・Author・Software・Description・Copyright・Comment）にそろえる。
+/// 知らない項目は出さない（XML そのものも出さない）
+/// </summary>
+public static class XmpRows
+{
+    private static readonly (string Ns, string Name, string Label)[] Known =
+    [
+        ("http://purl.org/dc/elements/1.1/", "title", "Title"),
+        ("http://purl.org/dc/elements/1.1/", "creator", "Author"),
+        ("http://ns.adobe.com/xap/1.0/", "CreatorTool", "Software"),
+        ("http://purl.org/dc/elements/1.1/", "description", "Description"),
+        ("http://purl.org/dc/elements/1.1/", "rights", "Copyright"),
+        ("http://ns.adobe.com/exif/1.0/", "UserComment", "Comment"),
+    ];
+
+    public static IEnumerable<(string Label, string Value)> Read(string xml)
+    {
+        System.Xml.Linq.XDocument doc;
+        try { doc = System.Xml.Linq.XDocument.Parse(xml); }
+        catch { yield break; } // 読めない XML は出さない
+        var results = new List<(string, string)>();
+        foreach (var (ns, name, label) in Known)
+        {
+            var value = Find(doc, ns, name);
+            if (!string.IsNullOrWhiteSpace(value)) results.Add((label, value));
+        }
+        foreach (var r in results) yield return r;
+    }
+
+    /// <summary>項目を、<c>&lt;ns:name&gt;文字&lt;/ns:name&gt;</c> と <c>ns:name="文字"</c> の両方から探す。リスト（Alt・Seq・Bag）は「, 」でつなぐ</summary>
+    private static string? Find(System.Xml.Linq.XDocument doc, string ns, string name)
+    {
+        var element = doc.Descendants(System.Xml.Linq.XName.Get(name, ns)).FirstOrDefault();
+        if (element != null)
+        {
+            var items = element.Descendants().Where(e => e.Name.LocalName == "li").Select(e => e.Value.Trim())
+                .Where(v => v.Length > 0).ToList();
+            return items.Count > 0 ? string.Join(", ", items) : element.Value.Trim();
+        }
+        return doc.Descendants().Select(e => e.Attribute(System.Xml.Linq.XName.Get(name, ns))?.Value).FirstOrDefault(v => v != null)?.Trim();
+    }
 }
 
 /// <summary>PNG の tEXt・zTXt・iTXt を読む（WPF の仕組みでは一覧にしにくいので、じかに読む）</summary>

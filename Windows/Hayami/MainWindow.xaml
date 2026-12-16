@@ -192,6 +192,11 @@
                                VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
+            <!-- 撮る（Windows の「切り取り」を呼ぶ） -->
+            <Button DockPanel.Dock="Right" Click="Capture_Click" Style="{StaticResource IconButton}"
+                    ToolTip="{local:T 'スクリーンショットを撮る（X）'}">
+                <TextBlock Text="&#xE722;" Style="{StaticResource Icon}" />
+            </Button>
             <!-- すべて・写真・動画 -->
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center">
                 <StackPanel.Resources>
@@ -540,6 +545,21 @@
                            MaxWidth="480" Margin="0,0,0,16" />
                 <Button Content="{local:T 'フォルダを開く…'}" Click="OpenFolder_Click" HorizontalAlignment="Center" />
             </StackPanel>
+
+            <!-- お気に入りの一覧（b）。後ろを少し暗くして、真ん中に出す -->
+            <Grid x:Name="FavPopup" Visibility="Collapsed" Background="#66000000" MouseDown="FavPopupBackdrop_MouseDown">
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="440" MaxWidth="640"
+                        Padding="14" CornerRadius="12" MouseDown="FavPopupCard_MouseDown"
+                        Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="{local:T 'お気に入り'}" FontWeight="SemiBold" FontSize="15" Margin="2,0,0,8" />
+                        <TextBox x:Name="FavFilter" Visibility="Collapsed" Margin="0,0,0,8" TextChanged="FavFilter_TextChanged" />
+                        <ListBox x:Name="FavList" Focusable="False" MaxHeight="360" />
+                        <TextBlock x:Name="FavHint" FontSize="11" Opacity="0.65" TextWrapping="Wrap" Margin="2,10,0,0" />
+                    </StackPanel>
+                </Border>
+            </Grid>
         </Grid>
     </DockPanel>
 </Window>

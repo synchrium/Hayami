@@ -194,6 +194,25 @@ private struct FavoritesSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            // 0 番：撮った画像の保存先（並べ替えや削除はできないので、一覧とは別に置く）
+            HStack(spacing: 10) {
+                Text(verbatim: "0").monospacedDigit().foregroundStyle(.secondary)
+                Text("撮影の保存先：\(FileManager.default.displayName(atPath: model.captureFolder.path))")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(model.captureFolder.path)
+                Spacer()
+                Button("変更…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = true
+                    panel.canChooseFiles = false
+                    panel.canCreateDirectories = true
+                    panel.directoryURL = model.captureFolder
+                    if panel.runModal() == .OK, let url = panel.url { model.captureFolderPath = url.path }
+                }
+                Button("元に戻す") { model.captureFolderPath = nil }
+                    .disabled(model.captureFolderPath == nil)
+            }
             if model.favorites.isEmpty {
                 Text("お気に入りはまだありません。フォルダを開いて ⌘D で追加できます。")
                     .foregroundStyle(.secondary)

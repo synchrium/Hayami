@@ -109,6 +109,8 @@ struct HayamiApp: App {
                         Text(order.title).tag(order)
                     }
                 }
+                Button("スクリーンショットを撮る") { model.capture() }
+                    .keyboardShortcut("s", modifiers: [.command, .option])
                 Divider()
                 // 一覧ではタイルの大きさ、拡大中は画像の倍率（プレビューと同じ ⌘＋ ⌘− ⌘0 ⌘9）
                 Button(model.isZoomed ? "拡大する" : "タイルを大きく") {

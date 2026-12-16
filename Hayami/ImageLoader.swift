@@ -182,7 +182,14 @@ enum ImageLoader {
                 return Row(label: key as String, value: text)
             }
             .sorted { $0.label < $1.label }
-            if !rows.isEmpty { info.sections.append(Section(title: String(localized: "PNG の情報"), rows: rows)) }
+            // iPhone のスクリーンショットなどのコメント（XMP の UserComment）も出す。Windows と同じ見え方
+            var all = rows
+            if let comment = exif[kCGImagePropertyExifUserComment] as? String, !comment.isEmpty,
+               !all.contains(where: { $0.label == "Comment" }) {
+                all.append(Row(label: "Comment", value: comment))
+                all.sort { $0.label < $1.label }
+            }
+            if !all.isEmpty { info.sections.append(Section(title: String(localized: "PNG の情報"), rows: all)) }
         }
         return info
     }

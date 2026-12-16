@@ -33,6 +33,8 @@ public sealed class Settings
     public double UiScale { get; set; } = 1;
     /// <summary>お気に入りのフォルダ（null ならまだ決めていない＝スクショのフォルダだけ）</summary>
     public List<string>? Favorites { get; set; }
+    /// <summary>「撮る」で撮った画像の保存先（お気に入りの 0 番。null なら Windows の保存先のまま）</summary>
+    public string? CaptureFolder { get; set; }
     /// <summary>新しい版を確かめる（1 日 1 回、GitHub の Release を見るだけ）</summary>
     public bool CheckUpdates { get; set; } = true;
     public DateTime? UpdateCheckedAt { get; set; }

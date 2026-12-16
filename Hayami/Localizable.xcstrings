@@ -2165,6 +2165,156 @@
           }
         }
       }
+    },
+    "撮る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture"
+          }
+        }
+      }
+    },
+    "スクリーンショットを撮る（x。Space で窓に切り替え）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a screenshot (x; Space to pick a window)"
+          }
+        }
+      }
+    },
+    "スクリーンショットを撮る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a Screenshot"
+          }
+        }
+      }
+    },
+    "画面収録を許可してから、Hayami を開き直してください": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Screen Recording, then reopen Hayami"
+          }
+        }
+      }
+    },
+    "スクリーンショット": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot"
+          }
+        }
+      }
+    },
+    "撮影の保存先：%@（0）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture folder: %@ (0)"
+          }
+        }
+      }
+    },
+    "撮影の保存先：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture folder: %@"
+          }
+        }
+      }
+    },
+    "変更…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change…"
+          }
+        }
+      }
+    },
+    "元に戻す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        }
+      }
+    },
+    "撮影の保存先": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture folder"
+          }
+        }
+      }
+    },
+    "絞り込み": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter"
+          }
+        }
+      }
+    },
+    "j k ↑↓ 選ぶ   Return 開く   ⇧Return 画像を移す   0〜9 すぐ行く   / 絞り込み   esc やめる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "j k ↑↓ choose   Return open   ⇧Return move images   0–9 jump   / filter   esc close"
+          }
+        }
+      }
+    },
+    "お気に入りの一覧を出す（j k ↑↓ で選ぶ・Return で開く・⇧Return で画像を移す・/ で絞り込み）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the favorites list (j k / ↑↓ to choose, Return to open, ⇧Return to move images, / to filter)"
+          }
+        }
+      }
+    },
+    "すべて・写真・動画を切り替える（順に / 逆に）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cycle All / Photos / Videos (forward / back)"
+          }
+        }
+      }
+    },
+    "サブフォルダも表示 / やめる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include / exclude subfolders"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

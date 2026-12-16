@@ -95,6 +95,14 @@ public sealed class FolderModel : ObservableObject
         }
     }
 
+    /// <summary>すべて → 写真 → 動画 を順に切り替える（v キー）</summary>
+    public void CycleMediaFilter(bool forward)
+    {
+        var all = Enum.GetValues<MediaFilter>();
+        var index = Array.IndexOf(all, MediaFilter);
+        MediaFilter = all[(index + (forward ? 1 : all.Length - 1)) % all.Length];
+    }
+
     public bool ShowsAll => MediaFilter == MediaFilter.All;
     public bool ShowsPhotos => MediaFilter == MediaFilter.Photos;
     public bool ShowsVideos => MediaFilter == MediaFilter.Videos;
@@ -1075,6 +1083,73 @@ public sealed class FolderModel : ObservableObject
         settings.Save();
         Notify(nameof(IsFavorite));
         ShowToast(L.F("“{0}” をお気に入りから外しました", name));
+    }
+
+    // MARK: - 撮る（お気に入りの 0 番＝撮った画像の保存先）
+
+    public string CaptureFolder => settings.CaptureFolder ?? KnownFolders.Screenshots();
+
+    /// <summary>撮影の保存先を変える（null で Windows の保存先に戻す）</summary>
+    public void SetCaptureFolder(string? path)
+    {
+        settings.CaptureFolder = path == null || SamePath(path, KnownFolders.Screenshots()) ? null : path;
+        settings.Save();
+    }
+
+    /// <summary>0 のキー：撮影の保存先を開く</summary>
+    public void OpenCaptureFolder()
+    {
+        var path = CaptureFolder;
+        if (!Directory.Exists(path))
+        {
+            ShowToast(L.T("フォルダが見つかりません"));
+            return;
+        }
+        if (Folder != null && SamePath(Folder, path)) return;
+        Open(path);
+    }
+
+    /// <summary>Shift＋0：選んでいる画像を、撮影の保存先へ移す</summary>
+    public void MoveToCaptureFolder()
+    {
+        var path = CaptureFolder;
+        if (!Directory.Exists(path))
+        {
+            ShowToast(L.T("フォルダが見つかりません"));
+            return;
+        }
+        if (Folder != null && SamePath(Folder, path))
+        {
+            ShowToast(L.T("いま開いているフォルダです"));
+            return;
+        }
+        var paths = Targets().Select(t => t.Path).ToList();
+        if (paths.Count == 0) return;
+        MoveInto(paths, path);
+    }
+
+    /// <summary>撮れた画像を撮影の保存先へ移して、そのフォルダを開いて選ぶ。移せなければ元の場所で選ぶ</summary>
+    public void ReceiveCapture(string path)
+    {
+        var target = CaptureFolder;
+        if (Path.GetDirectoryName(path) is { } source && !SamePath(source, target))
+        {
+            try
+            {
+                if (!Directory.Exists(target)) throw new DirectoryNotFoundException();
+                var moved = UniquePath(Path.Combine(target, Path.GetFileName(path)));
+                File.Move(path, moved);
+                path = moved;
+            }
+            catch
+            {
+                ShowToast(L.T("撮影の保存先へ移せませんでした"));
+            }
+        }
+        var folder = Path.GetDirectoryName(path)!;
+        IsZoomed = false;
+        if (Folder == null || !SamePath(Folder, folder)) Open(folder);
+        ShowFile(path);
     }
 
     /// <summary>お気に入りのフォルダを開く（☆ のメニュー・1〜9 のキー）</summary>

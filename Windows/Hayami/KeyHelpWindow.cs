@@ -95,9 +95,16 @@ public static class KeyHelpWindow
         ]),
         new("お気に入り", "Favorites",
         [
+            new("b", "お気に入りの一覧を出す（j k ↑↓ で選ぶ・Enter で開く・Shift+Enter で画像を移す・/ で絞り込み）", "Show the favorites list (j k / ↑↓ to choose, Enter to open, Shift+Enter to move images, / to filter)"),
             new("1 〜 9", "お気に入りのフォルダを開く", "Open a favorite folder"),
             new("Shift+1 〜 Shift+9", "選んでいる画像をお気に入りのフォルダへ移す", "Move the selected images to a favorite folder"),
             new("Ctrl+D", "このフォルダをお気に入りに追加 / 外す", "Add / remove this folder"),
+            new("v   Shift+V", "すべて・写真・動画を切り替える（順に / 逆に）", "Cycle All / Photos / Videos (forward / back)"),
+            new("u", "サブフォルダも表示 / やめる", "Include / exclude subfolders"),
+            new("x", "スクリーンショットを撮る", "Take a screenshot"),
+            new("F11", "全画面（拡大中は写真・動画だけ。Esc でも戻る）", "Full screen (photo or video only in the large view; Esc also leaves)"),
+            new("0", "撮影の保存先を開く", "Open the capture folder"),
+            new("Shift+0", "選んでいる画像を撮影の保存先へ移す", "Move the selected images to the capture folder"),
         ]),
         new("見た目・そのほか", "View & more",
         [

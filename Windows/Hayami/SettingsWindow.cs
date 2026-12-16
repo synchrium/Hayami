@@ -241,6 +241,33 @@ public static class SettingsWindow
         Fill(0);
         if (model.Favorites.Count == 0)
             page.Children.Add(new TextBlock { Text = L.T("お気に入りはまだありません。フォルダを開いて Ctrl+D で追加できます。"), Opacity = 0.7, Margin = new Thickness(0, 0, 0, 8) });
+        // 0 番：撮った画像の保存先（並べ替えや削除はできないので、一覧とは別に置く）
+        var captureRow = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var reset = new Button { Content = L.T("元に戻す"), Margin = new Thickness(6, 0, 0, 0) };
+        var change = new Button { Content = L.T("変更…") };
+        var captureText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        void ShowCapture()
+        {
+            captureText.Text = L.F("撮影の保存先：{0}", KnownFolders.DisplayName(model.CaptureFolder));
+            captureText.ToolTip = model.CaptureFolder;
+        }
+        change.Click += (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = L.T("撮影の保存先"), InitialDirectory = model.CaptureFolder };
+            if (dialog.ShowDialog() != true) return;
+            model.SetCaptureFolder(dialog.FolderName);
+            ShowCapture();
+        };
+        reset.Click += (_, _) => { model.SetCaptureFolder(null); ShowCapture(); };
+        DockPanel.SetDock(reset, Dock.Right);
+        DockPanel.SetDock(change, Dock.Right);
+        var zero = new TextBlock { Text = "0", Width = 22, Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center };
+        captureRow.Children.Add(reset);
+        captureRow.Children.Add(change);
+        captureRow.Children.Add(zero);
+        captureRow.Children.Add(captureText);
+        ShowCapture();
+        page.Children.Add(captureRow);
         page.Children.Add(list);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
         buttons.Children.Add(up);

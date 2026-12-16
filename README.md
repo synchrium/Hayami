@@ -73,6 +73,11 @@ On both, the single keys `y` (image), `Y` (file), and `c` (path) work too.
 - **Include subfolders** — the stacked-squares button in the toolbar lists images from the folders inside, too. Group them under a heading per folder, or mix them all. Drag onto a heading to move images into that folder (since v0.8)
 - **Videos in the grid** — videos show ▶ and their length. Filter with **All / Photos / Videos** (since v0.8)
 - **Play videos** — in the large view. **Shift+Space** pauses, **Shift+← →** skips 10 seconds, **↑ ↓** changes the volume and **m** turns sound on / off (remembered). Videos of a minute or longer **resume where you left off** (press **0** to start over). The video file is never changed (since v0.8; [some formats need extra software](#what-you-need-to-play-videos))
+- **Take a screenshot** — press **x** (or the camera button; ⌥⌘S on the Mac). The Mac lets you drag to choose the area, Windows opens the Snipping Tool. The new picture appears at the top, already selected, ready to copy. The first time on the Mac, allow Screen Recording when asked, then reopen Hayami (since v0.9)
+- **The capture folder (`0`)** — **0** opens the folder where screenshots are saved, and **⇧0** moves the selected images into it. By default it is the same place your system uses (⇧⌘5 → Options on the Mac, Pictures → Screenshots on Windows); you can change it in Settings (since v0.9)
+- **Favorites list** — press **b** to open a list of your favorite folders in the middle of the window. Choose with `j` `k` or ↑ ↓, open with Return, or move the selected images there with ⇧Return. **/** narrows the list down, **0–9** jump straight to one (since v0.9)
+- **Switch the view with one key** — **v** cycles All → Photos → Videos (⇧V goes back), **u** turns "include subfolders" on and off (since v0.9)
+- **Full screen** — **F11** on Windows (on the Mac, the green button or fn+F). While zoomed, photos and videos fill the screen; Esc or F11 brings you back (since v0.9)
 - **Zoom** — see one image large; step through the folder, zoom in and out, view at actual size, or **rotate it for viewing** (the file is not changed)
 - **Info** — file size, dimensions, dates, camera details (EXIF), location (GPS) with **Open in Maps**, and text embedded in PNGs
 - **Sort** — newest, oldest, by name, or by name reversed
@@ -222,7 +227,7 @@ Keys without ⌘ / Ctrl are the same on the Mac and on Windows.
 | `y` / `Y` / `c` | Copy the image / file / path | Same |
 | Shift+Space | | Play / pause a video |
 | Shift+← → | | Skip a video 10 seconds back / forward |
-| `0` | | Start the video over |
+| `0` | Open the capture folder | Start the video over |
 | ↑ ↓ / `m` | | Video volume / sound on or off (on a video, ↑ ↓ change the volume instead of moving) |
 | `o` | Open in the default app | Open in the default app |
 | `i` | Show / hide info | Show / hide info |
@@ -235,6 +240,12 @@ Keys without ⌘ / Ctrl are the same on the Mac and on Windows.
 | `0` / `f` | | Actual size / fit to window |
 | `1`–`9` | Open a favorite folder | Same |
 | ⇧`1`–`9` | Move the selected images into a favorite folder | Shift+`1`–`9` |
+| ⇧`0` | Move the selected images into the capture folder | |
+| `x` / ⌥⌘S | Take a screenshot | Take a screenshot (not while cropping or marking up) |
+| `b` | Favorites list | Favorites list |
+| `v` / `V` | Next / previous: All, Photos, Videos | |
+| `u` | Include subfolders on / off | |
+| F11 | Full screen (Windows) | Full screen (Windows) |
 
 Keys with ⌘ / Ctrl:
 

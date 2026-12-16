@@ -657,6 +657,17 @@ final class FolderModel {
         showToast(String(localized: "“\(name)” をお気に入りから外しました"))
     }
 
+    /// 「撮る」で撮った画像の保存先（お気に入りの 0 番。nil なら macOS の保存先）
+    var captureFolderPath: String? = UserDefaults.standard.string(forKey: "captureFolder") {
+        didSet { UserDefaults.standard.set(captureFolderPath, forKey: "captureFolder") }
+    }
+    var isCapturing = false
+    /// お気に入りの一覧（b）
+    var showFavoritePopup = false
+    var favoriteFilter = ""
+    var isFavoriteFiltering = false
+    var favoriteIndex = 0
+
     /// 設定の窓で開くタブ（⭐ のメニューの「お気に入りを並べ替える…」から開くとき）
     var settingsTab: SettingsTab = .appearance
 
@@ -844,7 +855,7 @@ final class FolderModel {
     private(set) var toast: String?
     private var toastTask: Task<Void, Never>?
 
-    private func showToast(_ message: String) {
+    func showToast(_ message: String) {
         toast = message
         toastTask?.cancel()
         toastTask = Task {
@@ -1131,7 +1142,7 @@ final class FolderModel {
     // MARK: - 新しいフォルダ・フォルダへ移動
 
     /// 同じ名前があれば「名前 2.png」「名前 3.png」…（Finder と同じ）
-    private static func uniqueURL(_ url: URL) -> URL {
+    static func uniqueURL(_ url: URL) -> URL {
         guard FileManager.default.fileExists(atPath: url.path) else { return url }
         let dir = url.deletingLastPathComponent()
         let ext = url.pathExtension

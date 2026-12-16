@@ -44,6 +44,7 @@ public partial class MainWindow : Window
             else if (e.PropertyName == nameof(FolderModel.IsZoomed))
             {
                 EndCrop();
+                ApplyFullScreenLook();
                 if (!model.IsZoomed) EndMarkup();
                 if (model.IsZoomed) LoadZoomImage();
                 else
@@ -80,7 +81,7 @@ public partial class MainWindow : Window
     {
         var accent = TryFindResource(SystemColors.AccentColorBrushKey) as Brush ?? SystemColors.HighlightBrush;
         Resources["SelectionBrush"] = active ? accent : new SolidColorBrush(Color.FromRgb(0x99, 0x99, 0x99));
-        Resources["ZoomFrameBrush"] = active ? accent : Brushes.Transparent;
+        Resources["ZoomFrameBrush"] = active && !isFullScreen ? accent : Brushes.Transparent;
     }
 
     // MARK: - 並べ方
@@ -734,6 +735,11 @@ public partial class MainWindow : Window
     /// </summary>
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (IsFavoritePopupOpen)
+        {
+            HandleFavoriteKey(e);
+            return;
+        }
         if (Keyboard.FocusedElement is TextBox)
         {
             if (e.Key == Key.Escape)
@@ -754,6 +760,20 @@ public partial class MainWindow : Window
         var shift = (mods & ModifierKeys.Shift) != 0;
         // Alt を押しているときは e.Key が System になり、本当のキーは SystemKey に入る
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        // F11：全画面（どの画面でも）。拡大中の Esc は、まず全画面をやめる（トリミング・書き込み中の Esc はそれぞれの意味のまま）
+        if (key == Key.F11 && mods == ModifierKeys.None)
+        {
+            if (!e.IsRepeat) ToggleFullScreen();
+            e.Handled = true;
+            return;
+        }
+        if (key == Key.Escape && isFullScreen && model.IsZoomed && !IsMarking && Crop.Visibility != Visibility.Visible)
+        {
+            if (!e.IsRepeat) ToggleFullScreen();
+            e.Handled = true;
+            return;
+        }
 
         if (IsMarking)
         {
@@ -906,10 +926,18 @@ public partial class MainWindow : Window
             case Key.C when !shift: model.CopyPath(); e.Handled = true; return;
             case Key.O: model.OpenInDefaultApp(); e.Handled = true; return;
             case Key.S: model.CycleSortOrder(forward: !shift); e.Handled = true; return;
+            case Key.V: model.CycleMediaFilter(forward: !shift); e.Handled = true; return; // すべて → 写真 → 動画
+            case Key.U when !shift: model.IncludesSubfolders = !model.IncludesSubfolders; e.Handled = true; return; // サブフォルダも表示
             case Key.I: model.ShowInfo = !model.ShowInfo; e.Handled = true; return;
             // ごみ箱へ（エクスプローラーと同じ Delete。Backspace は今までどおり上のフォルダへ・一覧に戻る）
             case Key.Delete when !shift: MoveToRecycleBin(); e.Handled = true; return;
             case Key.F2: Rename(); e.Handled = true; return; // 名前の変更（エクスプローラーと同じ）
+            case Key.X when !shift: StartCapture(); e.Handled = true; return; // 撮る
+            case Key.B when !shift && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == 0:
+                OpenFavoritePopup(); e.Handled = true; return; // お気に入りの一覧
+            // 0 は撮影の保存先（拡大中の 0 は「実際のサイズ」「最初から」なので、開くのは一覧のときだけ）
+            case Key.D0 or Key.NumPad0 when !shift && !model.IsZoomed: model.OpenCaptureFolder(); e.Handled = true; return;
+            case Key.D0 when shift: model.MoveToCaptureFolder(); e.Handled = true; return;
             // お気に入りのフォルダへ（1〜9 番目）
             case >= Key.D1 and <= Key.D9 when !shift: model.OpenFavorite(key - Key.D1); e.Handled = true; return;
             // Shift＋1〜9：選んでいる画像を、その番号のお気に入りのフォルダへ移す（見ながら振り分ける）
@@ -1127,7 +1155,15 @@ public partial class MainWindow : Window
         };
         toggle.Click += (_, _) => model.ToggleFavorite();
         menu.Items.Add(toggle);
-        if (model.Favorites.Count > 0) menu.Items.Add(new Separator());
+        menu.Items.Add(new Separator());
+        var capture = new MenuItem
+        {
+            Header = L.F("撮影の保存先：{0}", KnownFolders.DisplayName(model.CaptureFolder)),
+            InputGestureText = "0",
+            ToolTip = model.CaptureFolder,
+        };
+        capture.Click += (_, _) => model.OpenCaptureFolder();
+        menu.Items.Add(capture);
         for (var i = 0; i < model.Favorites.Count; i++)
         {
             var index = i;
