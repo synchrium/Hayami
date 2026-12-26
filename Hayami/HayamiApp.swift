@@ -36,6 +36,9 @@ struct HayamiApp: App {
                     .keyboardShortcut("o")
                 Button("スクリーンショットのフォルダを開く") { model.open(FolderModel.screenshotFolder()) }
                     .keyboardShortcut("o", modifiers: [.command, .shift])
+                Button("このフォルダを Finder で開く") { model.openFolderInFinder() }
+                    .keyboardShortcut("e")
+                    .disabled(model.folder == nil)
                 Button("新規フォルダ") { model.newFolder() }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                     .disabled(model.folder == nil)
@@ -45,6 +48,10 @@ struct HayamiApp: App {
                 }
                     .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), modifiers: [])
                     .disabled(model.selectedItem == nil)
+                Button("タグ…") { model.openTagPopup() }
+                    .disabled(model.selectedItem == nil || model.markup != nil)
+                Button("タグをすべて外す") { model.removeAllTags() }
+                    .disabled(model.markup != nil || !model.hasTags())
                 Divider()
                 // Finder と同じ ⌘⌫（delete だけは「上のフォルダへ」）
                 Button("ゴミ箱に入れる") { model.moveToTrash() }
@@ -80,6 +87,10 @@ struct HayamiApp: App {
                     .disabled(model.selectedItem?.isFolder ?? true)
                 Button("影を付けて保存") { model.saveWithShadow() }
                     .disabled(model.selectedItem?.isFolder ?? true)
+                Button("JPEG に変えてコピー") { model.makeJPEG(copy: true) }
+                    .disabled(model.selectedItem?.isFolder ?? true)
+                Button("JPEG に変えて保存") { model.makeJPEG(copy: false) }
+                    .disabled(model.selectedItem?.isFolder ?? true)
                 // トリミング（拡大表示で T）中だけ：切り取った分を保存
                 Button(model.markup == nil ? "切り取って保存" : "書き込みを保存") { model.saveCrop(shadow: false) }
                     .keyboardShortcut("s")
@@ -101,6 +112,7 @@ struct HayamiApp: App {
                 .disabled(model.items.isEmpty)
                 Button(model.showInfo ? "詳細を隠す" : "詳細を表示") { model.showInfo.toggle() }
                     .keyboardShortcut("i")
+                Toggle("お気に入りを左に表示", isOn: Bindable(model).showSidebar)
                 Toggle("サブフォルダも表示", isOn: Bindable(model).includesSubfolders)
                 Toggle("フォルダの見出しで区切る", isOn: Bindable(model).separatesFolders)
                     .disabled(!model.includesSubfolders)
@@ -111,6 +123,8 @@ struct HayamiApp: App {
                 }
                 Button("スクリーンショットを撮る") { model.capture() }
                     .keyboardShortcut("s", modifiers: [.command, .option])
+                Button("撮って、開いているフォルダに入れる") { model.capture(here: true) }
+                    .disabled(model.folder == nil)
                 Divider()
                 // 一覧ではタイルの大きさ、拡大中は画像の倍率（プレビューと同じ ⌘＋ ⌘− ⌘0 ⌘9）
                 Button(model.isZoomed ? "拡大する" : "タイルを大きく") {

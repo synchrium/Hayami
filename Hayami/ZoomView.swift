@@ -183,6 +183,8 @@ struct ZoomView: View {
             Divider()
             Button("画像をコピー") { model.copyImage() }
             Button("影を付けてコピー") { model.copyImageWithShadow() }
+            Button("JPEG に変えてコピー") { model.makeJPEG(copy: true) }
+            Button("JPEG に変えて保存") { model.makeJPEG(copy: false) }
         }
     }
 

@@ -67,6 +67,8 @@ struct TileView: View {
     let isSelected: Bool
     /// 何枚か選んでいるときの「いま見ている 1 枚」（枠を太く）
     var isCurrent = false
+    /// 名前の下に出すタグ（フォルダにタグがなければ nil で、行も出さない）
+    var tagLine: String?
     @State private var image: NSImage?
     /// 書き込みを直せる画像（名前ではなく中身で見分ける）
     @State private var hasMarks = false
@@ -120,6 +122,14 @@ struct TileView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(width: side)
+            if let tagLine {
+                Text(tagLine.isEmpty ? " " : tagLine)
+                    .uiFont(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(width: side)
+                    .padding(.top, -4)
+            }
         }
         .padding(8)
         .background(

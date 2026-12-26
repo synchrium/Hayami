@@ -2176,16 +2176,6 @@
         }
       }
     },
-    "スクリーンショットを撮る（x。Space で窓に切り替え）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Take a screenshot (x; Space to pick a window)"
-          }
-        }
-      }
-    },
     "スクリーンショットを撮る": {
       "localizations": {
         "en": {
@@ -2312,6 +2302,716 @@
           "stringUnit": {
             "state": "translated",
             "value": "Include / exclude subfolders"
+          }
+        }
+      }
+    },
+    "移動しています…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moving…"
+          }
+        }
+      }
+    },
+    "コピーしています…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copying…"
+          }
+        }
+      }
+    },
+    "“%@” にコピーしました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied to “%@”"
+          }
+        }
+      }
+    },
+    "%lld 個を “%@” にコピーしました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied %lld items to “%@”"
+          }
+        }
+      }
+    },
+    "（%lld 個は入れませんでした）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (%lld not added)"
+          }
+        }
+      }
+    },
+    "写真と動画だけ入れられます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only photos and videos can be added"
+          }
+        }
+      }
+    },
+    "もうこのフォルダにあります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already in this folder"
+          }
+        }
+      }
+    },
+    "“%@” に移動": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to “%@”"
+          }
+        }
+      }
+    },
+    "“%@” にコピー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy to “%@”"
+          }
+        }
+      }
+    },
+    "Finder で開く": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Finder"
+          }
+        }
+      }
+    },
+    "このフォルダを Finder で開く": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open This Folder in Finder"
+          }
+        }
+      }
+    },
+    "コピーを取り消す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo Copy"
+          }
+        }
+      }
+    },
+    "コピーを取り消しました（ゴミ箱へ）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy undone (moved to Trash)"
+          }
+        }
+      }
+    },
+    "JPEG に変えてコピー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy as JPEG"
+          }
+        }
+      }
+    },
+    "JPEG に変えて保存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save as JPEG"
+          }
+        }
+      }
+    },
+    "JPEG に変えています…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Converting to JPEG…"
+          }
+        }
+      }
+    },
+    "JPEG に変えられませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't convert to JPEG"
+          }
+        }
+      }
+    },
+    "もう JPEG なので、保存しませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already JPEG, so nothing was saved"
+          }
+        }
+      }
+    },
+    "JPEG にしてコピーしました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied as JPEG"
+          }
+        }
+      }
+    },
+    "（位置情報も入っています）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (includes location)"
+          }
+        }
+      }
+    },
+    "（一部の情報は引き継げませんでした）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (some details couldn't be kept)"
+          }
+        }
+      }
+    },
+    "JPEG にして %lld 枚コピーしました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied %lld images as JPEG"
+          }
+        }
+      }
+    },
+    "JPEG で保存しました：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved as JPEG: %@"
+          }
+        }
+      }
+    },
+    "JPEG で %lld 枚保存しました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved %lld images as JPEG"
+          }
+        }
+      }
+    },
+    "タグ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags"
+          }
+        }
+      }
+    },
+    "タグ…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags…"
+          }
+        }
+      }
+    },
+    "タグなし": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untagged"
+          }
+        }
+      }
+    },
+    "この組み合わせの写真はありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Photos with These Tags"
+          }
+        }
+      }
+    },
+    "すべて表示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show All"
+          }
+        }
+      }
+    },
+    "選んでいる写真にタグを付ける（t）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag the selected photos (t)"
+          }
+        }
+      }
+    },
+    "このタグを外す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this tag"
+          }
+        }
+      }
+    },
+    "タグ：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags: %@"
+          }
+        }
+      }
+    },
+    "%lld 枚にタグを付ける": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag %lld Photos"
+          }
+        }
+      }
+    },
+    "まだタグがありません。上に入力してください": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tags yet. Type one above."
+          }
+        }
+      }
+    },
+    "↑↓ 選ぶ   Return 付ける / 外す（すぐ反映）   esc 閉じる   ⌘Z 取り消す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ Choose   Return Add / remove (right away)   esc Close   ⌘Z Undo"
+          }
+        }
+      }
+    },
+    "「−」は、一部の写真にだけ付いているタグ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“−” means only some of the photos have the tag"
+          }
+        }
+      }
+    },
+    "「%@」を新しく作る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create “%@”"
+          }
+        }
+      }
+    },
+    "候補から外す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Suggestions"
+          }
+        }
+      }
+    },
+    "探す・新しいタグを入力": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find or type a new tag"
+          }
+        }
+      }
+    },
+    "写真を選んでから押してください": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select photos first"
+          }
+        }
+      }
+    },
+    "タグを付けられるのは写真だけです": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only photos can be tagged"
+          }
+        }
+      }
+    },
+    "HEIC にはタグを付けられません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HEIC photos can’t be tagged"
+          }
+        }
+      }
+    },
+    "タグを付けられるのは JPEG と PNG だけです": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only JPEG and PNG can be tagged"
+          }
+        }
+      }
+    },
+    "%lld 枚を JPEG に変えてから付けますか？元の写真は、そのまま残ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert %lld photo(s) to JPEG and tag those? The originals stay as they are."
+          }
+        }
+      }
+    },
+    "JPEG にして付ける": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert and Tag"
+          }
+        }
+      }
+    },
+    "ほかの %lld 枚だけに付ける": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag Only the Other %lld"
+          }
+        }
+      }
+    },
+    "タグを変えられませんでした（書き込めない場所か、写真の形が合いません）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t change the tags (the location is read-only, or the photo format isn’t supported)"
+          }
+        }
+      }
+    },
+    "%lld 枚に「%@」を付けました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added “%2$@” to %1$lld photo(s)"
+          }
+        }
+      }
+    },
+    "%lld 枚から「%@」を外しました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed “%2$@” from %1$lld photo(s)"
+          }
+        }
+      }
+    },
+    "タグを元に戻しました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags restored"
+          }
+        }
+      }
+    },
+    "タグの変更を取り消す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo Tag Change"
+          }
+        }
+      }
+    },
+    "%lld 個のうち": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Of %lld:"
+          }
+        }
+      }
+    },
+    "タグをすべて外す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove All Tags"
+          }
+        }
+      }
+    },
+    "この窓の写真に付いているタグを全部外す（⌘Z で戻せます）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove every tag from these photos (⌘Z to undo)"
+          }
+        }
+      }
+    },
+    "タグは付いていません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tags to remove"
+          }
+        }
+      }
+    },
+    "%lld 枚のタグをすべて外しました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed all tags from %lld photo(s)"
+          }
+        }
+      }
+    },
+    "お気に入りを左に表示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Favorites on the Left"
+          }
+        }
+      }
+    },
+    "お気に入りを左に表示 / 隠す（⇧B）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show or hide favorites on the left (⇧B)"
+          }
+        }
+      }
+    },
+    "このフォルダを追加": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add This Folder"
+          }
+        }
+      }
+    },
+    "お気に入りから外す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Favorites"
+          }
+        }
+      }
+    },
+    "選んでいる写真をここへ移動": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Selected Photos Here"
+          }
+        }
+      }
+    },
+    "選んでいる写真をここへコピー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Selected Photos Here"
+          }
+        }
+      }
+    },
+    "%@\nクリックで開く・写真を落とすと移動（⌥ でコピー）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@\nClick to open. Drop photos to move them (⌥ to copy)"
+          }
+        }
+      }
+    },
+    "スクリーンショットを撮る（x。⇧x なら開いているフォルダへ。Space で窓に切り替え）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a screenshot (x; ⇧x for the open folder; Space to pick a window)"
+          }
+        }
+      }
+    },
+    "先にフォルダを開いてください": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a folder first"
+          }
+        }
+      }
+    },
+    "「%@」に入れました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to “%@”"
+          }
+        }
+      }
+    },
+    "書き込めないフォルダなので、撮影の保存先（%@）に入れました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder is read-only, so it was saved to the capture folder (%@)"
+          }
+        }
+      }
+    },
+    "撮ったものを保存できませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the screenshot"
+          }
+        }
+      }
+    },
+    "撮影を取り消す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo Screenshot"
+          }
+        }
+      }
+    },
+    "撮影を取り消しました（ゴミ箱へ）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot undone (moved to Trash)"
+          }
+        }
+      }
+    },
+    "撮って、開いているフォルダに入れる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a Screenshot into the Open Folder"
           }
         }
       }

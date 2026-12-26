@@ -111,7 +111,10 @@ nonisolated enum SortOrder: String, CaseIterable, Identifiable {
 @Observable
 final class FolderModel {
     private(set) var folder: URL?
+    /// 画面に出しているもの（タグで絞り込んでいれば、その分だけ）
     private(set) var items: [ImageItem] = []
+    /// 絞り込む前の全部
+    private(set) var allItems: [ImageItem] = []
     private(set) var errorMessage: String?
     /// いま見ている 1 枚（拡大・詳細・矢印の起点）。ふつうに選び直すと、選んでいる全部もこの 1 枚になる
     var selection: ImageItem.ID? {
@@ -246,6 +249,18 @@ final class FolderModel {
         didSet { UserDefaults.standard.set(showInfo, forKey: "showInfo") }
     }
 
+    /// 左にお気に入りを出しているか（⇧B）と、その幅。次の起動でも覚えておく。はじめは隠しておく
+    var showSidebar: Bool = UserDefaults.standard.bool(forKey: "showSidebar") {
+        didSet { UserDefaults.standard.set(showSidebar, forKey: "showSidebar") }
+    }
+    static let sidebarRange: ClosedRange<Double> = 130...360
+    var sidebarWidth: Double = {
+        let saved = UserDefaults.standard.double(forKey: "sidebarWidth")
+        return saved > 0 ? min(max(saved, 130), 360) : 190
+    }() {
+        didSet { UserDefaults.standard.set(sidebarWidth, forKey: "sidebarWidth") }
+    }
+
     /// 並び順。次の起動でも覚えておく
     var sortOrder: SortOrder = SortOrder(rawValue: UserDefaults.standard.string(forKey: "sortOrder") ?? "") ?? .newest {
         didSet {
@@ -322,9 +337,13 @@ final class FolderModel {
         folder = url
         selection = nil
         isZoomed = false
+        tagPopup = nil
+        tagFilter = []
+        showsUntagged = false
+        tags = [:]
         UserDefaults.standard.set(url.path, forKey: Self.lastFolderKey)
         // 裏で読むときは、前のフォルダの中身を残さない
-        if includesSubfolders { items = [] }
+        if includesSubfolders { items = []; allItems = [] }
         reload { [self] in
             // 開いたらすぐキーで動けるよう、先頭の画像を選んでおく
             if selection == nil { selection = items.first?.id }
@@ -406,8 +425,11 @@ final class FolderModel {
     }
 
     private func apply(_ listing: Listing, selectNew: Bool) {
-        let before = Set(items.map(\.id))
-        items = arranged(listing.items)
+        let before = Set(allItems.map(\.id))
+        allItems = listing.items
+        readNewTagsIfFiltering()
+        items = arranged(filtered(allItems))
+        loadTags()
         emptyFolders = listing.empty
         truncated = listing.truncated
         errorMessage = listing.error
@@ -516,7 +538,7 @@ final class FolderModel {
             else { result.append(ItemGroup(name: item.group, items: [item], folder: item.url.deletingLastPathComponent())) }
         }
         // 空のフォルダも見出しを出す（「写真」「動画」で絞っているときは出さない）
-        if includesSubfolders, mediaFilter == .all, !emptyFolders.isEmpty {
+        if includesSubfolders, mediaFilter == .all, !isTagFiltering, !emptyFolders.isEmpty {
             result = (result + emptyFolders).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         }
         return result
@@ -535,6 +557,46 @@ final class FolderModel {
         let target = rows[min(max(r + (down ? 1 : -1), 0), rows.count - 1)]
         let next = target[min(c, target.count - 1)].id
         if extend { extendSelection(to: next) } else { selection = next }
+    }
+
+    // MARK: - タグ（FolderModel+Tags.swift）
+
+    /// 写真ごとのタグ（裏で読む）
+    var tags: [URL: [String]] = [:]
+    /// 絞り込んでいるタグ（全部付いている写真だけを出す）
+    var tagFilter: Set<String> = []
+    /// タグのない写真だけ
+    var showsUntagged = false
+    /// タグを付ける窓
+    var tagPopup: TagPopup?
+    @ObservationIgnored var tagLoad: Task<Void, Never>?
+    /// 窓ごとの、JPEG に変え終わったもの（変えている間に窓を閉じても、もう一度変えないように）
+    @ObservationIgnored var tagConverted: (popup: UUID, created: [URL])?
+    /// 書き換えは 1 つずつ順番に
+    @ObservationIgnored var tagWork: Task<Void, Never>?
+
+    /// 絞り込みをかけ直す。選んでいた写真が見えなくなったら、次（なければ前）を選ぶ
+    func refilter() {
+        let before = items
+        items = arranged(filtered(allItems))
+        let ids = Set(items.map(\.id))
+        if let selection, !ids.contains(selection) {
+            let at = before.firstIndex { $0.id == selection } ?? 0
+            let next = before.dropFirst(at).first { ids.contains($0.id) } ?? before.prefix(at).last { ids.contains($0.id) }
+            self.selection = next?.id
+            if next == nil || next?.isFolder == true { isZoomed = false }
+        }
+        if !marked.isSubset(of: ids) { marked.formIntersection(ids) }
+    }
+
+    /// いくつかをまとめて選ぶ
+    func select(_ urls: Set<URL>) {
+        let found = items.filter { urls.contains($0.url) }
+        guard let first = found.first else { return }
+        selection = first.id
+        keepMarks = true
+        marked = Set(found.map(\.id))
+        keepMarks = false
     }
 
     // MARK: - 選択と移動
@@ -1034,13 +1096,22 @@ final class FolderModel {
 
     // MARK: - ゴミ箱
 
-    /// ⌘Z で取り消せる、最後にしたこと（ゴミ箱に入れた・フォルダへ移した）。from が元の場所、to がいまの場所
-    private enum UndoAction {
+    /// ⌘Z で取り消せること。from が元の場所、to がいまの場所
+    enum UndoAction {
         case trash([(from: URL, to: URL)])
         case move([(from: URL, to: URL)])
         case rename([(from: URL, to: URL)])
+        /// ほかのアプリから受け取ってコピーしたもの（取り消すとゴミ箱へ）と、同時に移したもの
+        case imported(moved: [(from: URL, to: URL)], copied: [URL])
+        /// タグを変えたものと、そのために作った JPEG
+        case tags([PhotoTags.Change], created: [URL])
+        /// ⇧x で撮って、開いているフォルダに入れたもの（取り消すとゴミ箱へ）
+        case captured(URL)
     }
-    private var lastAction: UndoAction?
+    /// 新しいものほど後ろ。⌘Z で 1 つずつ戻す
+    private var undoStack: [UndoAction] = []
+    private var lastAction: UndoAction? { undoStack.last }
+    func record(_ action: UndoAction) { undoStack = undoStack.suffix(49) + [action] }
     var canUndo: Bool { lastAction != nil }
 
     /// メニューの「取り消す」の名前
@@ -1049,6 +1120,9 @@ final class FolderModel {
         case .trash: String(localized: "ゴミ箱に入れたのを取り消す")
         case .move: String(localized: "移動を取り消す")
         case .rename: String(localized: "名前の変更を取り消す")
+        case .imported(_, let copied): copied.isEmpty ? String(localized: "移動を取り消す") : String(localized: "コピーを取り消す")
+        case .tags: String(localized: "タグの変更を取り消す")
+        case .captured: String(localized: "撮影を取り消す")
         case nil: String(localized: "取り消す")
         }
     }
@@ -1060,7 +1134,7 @@ final class FolderModel {
     /// フォルダは入れない（中身ごとうっかり消さないように）。
     /// ゴミ箱のない場所（ネットワークのフォルダなど）では、すぐに消してよいかを必ず聞く
     func moveToTrash(_ item: ImageItem? = nil) {
-        guard markup == nil else { return } // 書き込み中の画像は捨てない
+        guard markup == nil, tagPopup == nil else { return } // 書き込み中・タグの窓を出している間は捨てない
         let targets = targets(item).filter { !$0.isFolder }
         guard !targets.isEmpty else { return }
         let wasZoomed = isZoomed
@@ -1085,7 +1159,7 @@ final class FolderModel {
             }
         }
         guard !moved.isEmpty || deleted > 0 else { return }
-        if !moved.isEmpty { lastAction = .trash(moved) }
+        if !moved.isEmpty { record(.trash(moved)) }
         reloadSelectingNext(before: before, firstIndex: firstIndex, wasZoomed: wasZoomed)
 
         let count = moved.count + deleted
@@ -1109,11 +1183,19 @@ final class FolderModel {
     /// 最後にしたこと（ゴミ箱に入れた・フォルダへ移した）を元に戻す（⌘Z）
     func undo() {
         if let markup { markup.undo(); return }
-        guard let action = lastAction else { return }
-        lastAction = nil
+        guard let action = undoStack.popLast() else { return }
         let entries: [(from: URL, to: URL)]
         switch action {
         case .trash(let list), .move(let list), .rename(let list): entries = list
+        case .imported(let moved, let copied):
+            undoImport(moved: moved, copied: copied)
+            return
+        case .tags(let changes, let created):
+            undoTags(changes, created: created)
+            return
+        case .captured(let file):
+            undoImport(moved: [], copied: [file], message: String(localized: "撮影を取り消しました（ゴミ箱へ）"))
+            return
         }
         var restored: Set<String> = []
         for entry in entries where !FileManager.default.fileExists(atPath: entry.from.path)
@@ -1139,10 +1221,52 @@ final class FolderModel {
         showToast(String(localized: "元に戻しました"))
     }
 
+    /// 受け取って入れたものを覚えて（⌘Z のため）、選ぶ
+    func noteImported(moved: [(from: URL, to: URL)], copied: [URL]) {
+        record(.imported(moved: moved, copied: copied))
+        let added = Set((moved.map(\.to) + copied).map { $0.standardizedFileURL.path })
+        // 入れたものが、絞り込みで隠れないように（ほかのフォルダへ入れたときは、絞り込みもそのまま）
+        if let here = folder?.standardizedFileURL.path,
+           added.contains(where: { includesSubfolders ? $0.hasPrefix(here + "/") : ($0 as NSString).deletingLastPathComponent == here }) {
+            clearTagFilter()
+        }
+        reload { [self] in
+            // 待っている間に拡大したり書き込みを始めたりしていたら、選び直さない
+            guard !isZoomed, markup == nil else { return }
+            let found = items.filter { added.contains($0.url.standardizedFileURL.path) }
+            guard let first = found.first else { return }
+            selection = first.id
+            keepMarks = true
+            marked = Set(found.map(\.id))
+            keepMarks = false
+        }
+    }
+
+    /// 移したものは元の場所へ、コピーしたものはゴミ箱へ。ゴミ箱のない場所では消さずに残す
+    private func undoImport(moved: [(from: URL, to: URL)], copied: [URL], message: String? = nil) {
+        let before = items
+        let gone = Set((moved.map(\.to) + copied).map { $0.standardizedFileURL.path })
+        let firstIndex = before.firstIndex { gone.contains($0.url.standardizedFileURL.path) } ?? 0
+        var done = 0
+        for entry in moved where !FileManager.default.fileExists(atPath: entry.from.path)
+            && (try? FileManager.default.moveItem(at: entry.to, to: entry.from)) != nil { done += 1 }
+        for url in copied where (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil { done += 1 }
+        guard done > 0 else {
+            showToast(String(localized: "元に戻せませんでした"))
+            return
+        }
+        if before.contains(where: { gone.contains($0.url.standardizedFileURL.path) }) {
+            reloadSelectingNext(before: before, firstIndex: firstIndex, wasZoomed: false)
+        } else {
+            reload()   // ほかのフォルダへ入れたもの。いまの選択はそのまま
+        }
+        showToast(message ?? (copied.isEmpty ? String(localized: "元に戻しました") : String(localized: "コピーを取り消しました（ゴミ箱へ）")))
+    }
+
     // MARK: - 新しいフォルダ・フォルダへ移動
 
     /// 同じ名前があれば「名前 2.png」「名前 3.png」…（Finder と同じ）
-    static func uniqueURL(_ url: URL) -> URL {
+    nonisolated static func uniqueURL(_ url: URL) -> URL {
         guard FileManager.default.fileExists(atPath: url.path) else { return url }
         let dir = url.deletingLastPathComponent()
         let ext = url.pathExtension
@@ -1157,8 +1281,9 @@ final class FolderModel {
 
     /// いまのフォルダの中に新しいフォルダを作る（⇧⌘N）。名前を聞いて、作ったら選ぶ
     func newFolder() {
-        guard markup == nil else { return }
+        guard markup == nil, tagPopup == nil else { return }
         guard let folder else { return }
+        clearTagFilter()   // 絞り込んでいる間はフォルダを出さないので
         let alert = NSAlert()
         alert.messageText = String(localized: "新規フォルダ")
         alert.informativeText = String(localized: "フォルダの名前を入れてください。")
@@ -1191,7 +1316,7 @@ final class FolderModel {
 
     /// 名前を変える（F2・右クリック）。拡張子より前だけを選んだ状態で聞く（Finder と同じく、そのまま打てば拡張子は残る）
     func rename(_ item: ImageItem? = nil) {
-        guard markup == nil else { return }
+        guard markup == nil, tagPopup == nil else { return }
         guard let item = item ?? selectedItem else { return }
         let old = item.url.lastPathComponent
         let alert = NSAlert()
@@ -1229,7 +1354,7 @@ final class FolderModel {
             showToast(String(localized: "名前を変更できませんでした"))
             return
         }
-        lastAction = .rename([(item.url, target)])
+        record(.rename([(item.url, target)]))
         let wasZoomed = isZoomed
         reload { [self] in
             selection = items.first { $0.url.standardizedFileURL.path == target.standardizedFileURL.path }?.id
@@ -1262,7 +1387,7 @@ final class FolderModel {
             showToast(String(localized: "移動できませんでした"))
             return false
         }
-        lastAction = .move(moved)
+        record(.move(moved))
         reloadSelectingNext(before: before, firstIndex: firstIndex, wasZoomed: wasZoomed)
         let name = FileManager.default.displayName(atPath: destination.path)
         showToast(moved.count == 1 ? String(localized: "“\(name)” に移動しました")
@@ -1333,7 +1458,7 @@ final class FolderModel {
 
 /// 名前を入れる欄（名前の変更・新しいフォルダ）。確かめの窓（NSAlert）の中ではメニューの命令が届かないので、
 /// ⌘X・⌘C・⌘V・⌘A・⌘Z を欄そのもので受け取る
-final class EditableField: NSTextField {
+class EditableField: NSTextField {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
         guard let editor = currentEditor() as? NSTextView, window?.firstResponder === editor,

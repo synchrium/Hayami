@@ -35,6 +35,11 @@ public sealed class Settings
     public List<string>? Favorites { get; set; }
     /// <summary>「撮る」で撮った画像の保存先（お気に入りの 0 番。null なら Windows の保存先のまま）</summary>
     public string? CaptureFolder { get; set; }
+    /// <summary>左にお気に入りを出しているか（Shift+B）と、その幅</summary>
+    public bool ShowSidebar { get; set; }
+    public double SidebarWidth { get; set; } = 190;
+    /// <summary>前に使ったタグ（新しい順。ほかのフォルダで付けたものも候補に出す）</summary>
+    public List<string> RecentTags { get; set; } = [];
     /// <summary>新しい版を確かめる（1 日 1 回、GitHub の Release を見るだけ）</summary>
     public bool CheckUpdates { get; set; } = true;
     public DateTime? UpdateCheckedAt { get; set; }

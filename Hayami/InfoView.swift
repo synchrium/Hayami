@@ -14,6 +14,7 @@ import SwiftUI
 /// 右の欄に出す画像の詳細（TUI 版の i）
 struct InfoView: View {
     let item: ImageItem?
+    @Environment(FolderModel.self) private var model
     @State private var info: ImageLoader.Info?
 
     var body: some View {
@@ -21,6 +22,7 @@ struct InfoView: View {
             if let item, let info {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if !item.isFolder, !item.isVideo { TagSection(item: item) }
                         ForEach(info.sections) { section in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(section.title)

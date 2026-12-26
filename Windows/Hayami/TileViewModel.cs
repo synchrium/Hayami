@@ -50,6 +50,10 @@ public sealed class TileViewModel(ImageItem item, double side) : ObservableObjec
     /// <summary>何枚か選んでいるときの「いま見ている 1 枚」（枠を太く）</summary>
     public bool IsCurrent { get => isCurrent; set => Set(ref isCurrent, value); }
 
+    private string? tagText;
+    /// <summary>名前の下に出すタグ（フォルダの中にタグが 1 つもなければ null で、行ごと出さない）</summary>
+    public string? TagText { get => tagText; set => Set(ref tagText, value); }
+
     private bool isDropTarget;
     /// <summary>画像をドラッグして重ねているフォルダのタイル（枠を出す）</summary>
     public bool IsDropTarget { get => isDropTarget; set => Set(ref isDropTarget, value); }

@@ -90,7 +90,7 @@ public partial class MainWindow
         {
             var target = Path.Combine(dir, n == 1 ? stem + HayamiPng.Suffix : $"{stem}.hayami ({n}).png");
             if (!File.Exists(target)) return (target, null);
-            if (HayamiPng.Read(File.ReadAllBytes(target)) is { } own && own.Original.AsSpan().SequenceEqual(original))
+            if (HayamiPng.Read(File.ReadAllBytes(target)) is { } own && PhotoTags.SameExceptTags(own.Original, original))
                 return (target, own.Doc);
         }
     }
@@ -104,7 +104,7 @@ public partial class MainWindow
         {
             if (shadow is { } s) Markup.Doc.Shadow = s;
             var composed = MarkPainter.Compose(image, Markup.Doc, Markup.Doc.Shadow);
-            File.WriteAllBytes(temp, HayamiPng.Build(composed, Markup.Doc, markOriginal));
+            File.WriteAllBytes(temp, WithTags(HayamiPng.Build(composed, Markup.Doc, markOriginal)));
             File.Move(temp, markTarget, overwrite: true);
             Markup.Dirty = false;
             return true;
@@ -115,6 +115,20 @@ public partial class MainWindow
             try { File.Delete(temp); }
             catch { /* 残っても画像の一覧には出ない */ }
             return false;
+        }
+    }
+
+    /// <summary>付いていたタグを引き継ぐ（初めて保存するときは、元の写真のタグ）</summary>
+    private byte[] WithTags(byte[] png)
+    {
+        try
+        {
+            var tags = PhotoTags.Read(File.Exists(markTarget) ? markTarget : markPath!);
+            return tags.Count == 0 ? png : PhotoTags.Transform(png, old => PhotoTags.Edited(old, tags, []))?.Bytes ?? png;
+        }
+        catch
+        {
+            return png;
         }
     }
 

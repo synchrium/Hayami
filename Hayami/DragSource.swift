@@ -12,7 +12,10 @@ import AppKit
 /// 何枚かをまとめてほかのアプリへドラッグする（SwiftUI の onDrag は 1 つしか渡せないので AppKit で）
 final class DragSource: NSObject, NSDraggingSource {
     static let shared = DragSource()
-    private var isDragging = false
+    /// Hayami の中から始めたドラッグの最中か
+    private(set) var isDragging = false
+    /// いまドラッグしている元のファイル
+    private(set) var urls: [URL] = []
     /// ドラッグ中、一覧の上下の端に寄せたら自動でスクロールする
     private var autoScroller: DragAutoScroller?
     /// ⌘ を押しながらドラッグを始めたか
@@ -21,15 +24,13 @@ final class DragSource: NSObject, NSDraggingSource {
     /// ドラッグに載せた写し → 元の場所（Hayami の中で移すときは元のファイルを）
     private var copies: [String: URL] = [:]
 
-    func originals(_ urls: [URL]) -> [URL] { urls.map { copies[$0.standardizedFileURL.path] ?? $0 } }
-
     /// ほかのアプリへはふだん「コピー」（Finder の同じディスクでも移動にしない。元の画像を残すため）。
     /// ⌘ を押しながらドラッグを始めたときだけ「移動」（Finder の ⌘ ドラッグと同じ）。
     /// macOS はこれを窓を出たときに 1 回だけ聞くので、ドラッグの途中で ⌘ を押しても切り替わらない
     func draggingSession(_ session: NSDraggingSession,
                          sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        // Hayami の中（フォルダのタイルへ）は移動
-        guard context == .outsideApplication else { return .move }
+        // Hayami の中（フォルダのタイル・左のお気に入りへ）は移動、⌥ でコピー
+        guard context == .outsideApplication else { return [.move, .copy] }
         // 写しを載せているときは、移動にしない（写しだけが移ってしまう）
         return moveMode || (copies.isEmpty && NSEvent.modifierFlags.contains(.command)) ? [.move, .generic] : .copy
     }
@@ -48,6 +49,7 @@ final class DragSource: NSObject, NSDraggingSource {
               let view = event.window?.contentView
         else { return }
         isDragging = true
+        self.urls = urls
         moveMode = NSEvent.modifierFlags.contains(.command)
 
         let point = view.convert(event.locationInWindow, from: nil)

@@ -90,6 +90,22 @@ public sealed class ImageInfo
         return info;
     }
 
+    /// <summary>画像の画素の大きさだけ（中身は読み解かないので速い）</summary>
+    public static (int Width, int Height)? PixelSize(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile,
+                                             BitmapCacheOption.None).Frames[0];
+            return (frame.PixelWidth, frame.PixelHeight);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>ステータスバーの右に出す「1280 × 752・899 KB」（フォルダは種類だけ）</summary>
     public static string? Summary(string path, bool isFolder)
     {
@@ -202,6 +218,7 @@ public sealed class ImageInfo
         {
             foreach (var (key, text) in PngText.Read(path))
             {
+                if (PngText.IsOnlyTags(key, text)) continue; // タグは上に出している
                 if (text.Length == 0) continue;
                 // XMP（iPhone のスクリーンショットなどに入っている XML）は、読みやすい項目にする（Mac と同じ見え方）
                 if (key == "XML:com.adobe.xmp") rows.AddRange(XmpRows.Read(text).Select(x => new InfoRow(x.Label, x.Value)));
@@ -373,6 +390,13 @@ public static class PngText
             }
             if (text != null) yield return (key, text);
         }
+    }
+
+    /// <summary>Hayami が付けたタグだけの情報か（ほかに失う情報はない）</summary>
+    public static bool IsOnlyTags(string key, string text)
+    {
+        try { return key == PhotoTags.PngKey && PhotoTags.WithoutTags(Encoding.UTF8.GetBytes(text)) == null; }
+        catch { return false; }
     }
 
     private static byte[] Inflate(byte[] data, int offset)

@@ -22,6 +22,8 @@ struct ContentView: View {
     @State private var lastG: Date?
     /// 画像をドラッグして重ねているフォルダのタイル（枠を出す）
     @State private var dropTarget: ImageItem.ID?
+    /// ほかのアプリからドラッグしている間の、行き先
+    @State private var dropHint: DropReceiver.Hint?
     /// 一覧の ⌘＋スクロールの見張りと、ピンチを始めたときのタイルの大きさ
     @State private var tileWheelMonitor: Any?
     @State private var tilePinchBase: Double?
@@ -33,24 +35,29 @@ struct ContentView: View {
 
     var body: some View {
         @Bindable var model = model
-        ZStack {
-            content
-            if model.isZoomed, let item = model.selectedItem {
-                if let session = model.markup {
-                    MarkupView(session: session, model: model)
-                        .id(ObjectIdentifier(session))
-                } else {
-                    Group {
-                        if item.isVideo {
-                            VideoView(url: item.url).id(item.url)
-                        } else {
-                            ZoomView(item: item, zoom: zoom, model: model)
+        HStack(spacing: 0) {
+            if model.showSidebar { FavoritesSidebar(hint: $dropHint) }
+            ZStack {
+                content
+                    .safeAreaInset(edge: .top, spacing: 0) { if model.showsTagBar { TagBar() } }
+                if model.isZoomed, let item = model.selectedItem {
+                    if let session = model.markup {
+                        MarkupView(session: session, model: model)
+                            .id(ObjectIdentifier(session))
+                    } else {
+                        Group {
+                            if item.isVideo {
+                                VideoView(url: item.url).id(item.url)
+                            } else {
+                                ZoomView(item: item, zoom: zoom, model: model)
+                            }
                         }
+                            .onTapGesture(count: 2) { closeZoom() }
+                            .transition(.opacity)
                     }
-                        .onTapGesture(count: 2) { closeZoom() }
-                        .transition(.opacity)
                 }
             }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .animation(.easeOut(duration: 0.15), value: model.isZoomed)
         .focusable()
@@ -77,6 +84,16 @@ struct ContentView: View {
         }
         .onChange(of: model.selection) { _, _ in zoom.reset() }
         .overlay { if model.showFavoritePopup { favoritePopup } }
+        .overlay { if let popup = model.tagPopup { TagPopupView(popup: popup).id(popup.id) } }
+        // タグの窓を閉じたら、キーを一覧・拡大表示に戻す
+        .onChange(of: model.tagPopup == nil) { _, closed in
+            guard closed else { return }
+            focused = false
+            Task { focused = true }
+        }
+        // ほかのアプリからのドロップは、表示中のフォルダへ
+        .onDrop(of: DropReceiver.types, delegate: DropReceiver(model: model, folder: model.folder, hint: $dropHint))
+        .overlay { if let dropHint { dropHintView(dropHint) } }
         .overlay(alignment: .bottom) { toast }
         .animation(.easeOut(duration: 0.2), value: model.toast)
         // タイトルはフォルダか画像の名前だけ（数などは窓の下のステータスバーへ）
@@ -103,6 +120,22 @@ struct ContentView: View {
             SettingsView()
                 .environment(model)
         }
+    }
+
+    /// 受け取れる印の枠と、行き先の名前
+    private func dropHintView(_ hint: DropReceiver.Hint) -> some View {
+        let name = FileManager.default.displayName(atPath: hint.folder.path)
+        return RoundedRectangle(cornerRadius: 8)
+            .stroke(hint.inside ? .clear : Color.accentColor, lineWidth: 3)
+            .padding(3)
+            .overlay(alignment: .bottom) {
+                Text(hint.move ? "“\(name)” に移動" : "“\(name)” にコピー")
+                    .uiFont(.body, weight: .medium)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 20)
+            }
+            .allowsHitTesting(false)
     }
 
     // MARK: - 窓の下（パスバーとステータスバー）
@@ -143,6 +176,9 @@ struct ContentView: View {
                     }
                     .buttonStyle(.plain)
                     .help(crumb.url.path)
+                    .contextMenu {
+                        Button("Finder で開く") { model.openFolderInFinder(crumb.url) }
+                    }
                 }
             }
             .padding(.horizontal, 10)
@@ -176,6 +212,7 @@ struct ContentView: View {
         }
         let videos = model.images.filter(\.isVideo).count
         var parts: [String] = []
+        if model.isTagFiltering { parts.append(String(localized: "\(model.allItems.count { !$0.isFolder }) 個のうち")) }
         if model.images.count > videos || videos == 0 { parts.append(String(localized: "\(model.images.count - videos) 枚")) }
         if videos > 0 { parts.append(String(localized: "動画 \(videos) 本")) }
         if model.isLoading { parts.append(String(localized: "読み込み中…")) }
@@ -211,6 +248,13 @@ struct ContentView: View {
         } else if model.items.isEmpty && model.isLoading {
             ProgressView("読み込んでいます…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.items.isEmpty && model.isTagFiltering {
+            ContentUnavailableView {
+                Label("この組み合わせの写真はありません", systemImage: "tag")
+            } actions: {
+                Button("すべて表示") { model.clearTagFilter() }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.items.isEmpty && model.groups.isEmpty && model.mediaFilter == .all {
             ContentUnavailableView {
                 Label("画像がありません", systemImage: "photo.on.rectangle")
@@ -232,6 +276,10 @@ struct ContentView: View {
             }
             .disabled(!model.canGoUp)
             .help("上のフォルダへ（⌘↑）")
+            Button { model.showSidebar.toggle() } label: {
+                Label("お気に入りを左に表示", systemImage: "sidebar.left")
+            }
+            .help("お気に入りを左に表示 / 隠す（⇧B）")
         }
         ToolbarItemGroup {
             if model.isZoomed {
@@ -283,7 +331,7 @@ struct ContentView: View {
             Button { model.capture() } label: {
                 Label("撮る", systemImage: "camera")
             }
-            .help("スクリーンショットを撮る（x。Space で窓に切り替え）")
+            .help("スクリーンショットを撮る（x。⇧x なら開いているフォルダへ。Space で窓に切り替え）")
             Button { model.reload() } label: {
                 Label("読み直す", systemImage: "arrow.clockwise")
             }
@@ -296,6 +344,10 @@ struct ContentView: View {
                 Label("お気に入り", systemImage: model.isFavorite ? "star.fill" : "star")
             }
             .help("お気に入りのフォルダ（1〜9 のキーで開く）")
+            Button { model.openTagPopup() } label: {
+                Label("タグ", systemImage: "tag")
+            }
+            .help("選んでいる写真にタグを付ける（t）")
             Button { model.showInfo.toggle() } label: {
                 Label("詳細", systemImage: "info.circle")
             }
@@ -316,7 +368,7 @@ struct ContentView: View {
                             }
                         } header: {
                             if model.includesSubfolders, model.separatesFolders {
-                                GroupHeader(group: group, rootName: model.folder?.lastPathComponent ?? "")
+                                GroupHeader(group: group, rootName: model.folder?.lastPathComponent ?? "", hint: $dropHint)
                             }
                         }
                     }
@@ -334,7 +386,11 @@ struct ContentView: View {
                     .onEnded { _ in tilePinchBase = nil }
             )
             // すき間をクリックしたら選択を外す
-            .background(Color.clear.contentShape(Rectangle()).onTapGesture { model.clearSelection() })
+            .background(Color.clear.contentShape(Rectangle()).onTapGesture { model.clearSelection() }
+                .contextMenu {
+                    Button("このフォルダを Finder で開く") { model.openFolderInFinder() }
+                    Button("読み直す") { model.reload() }
+                })
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
             .onChange(of: model.selection) { _, selection in
                 guard let selection else { return }
@@ -345,9 +401,12 @@ struct ContentView: View {
 
     private func tile(_ item: ImageItem) -> some View {
         TileView(item: item, side: side, isSelected: model.isMarked(item),
-                 isCurrent: model.selection == item.id && model.marked.count > 1)
+                 isCurrent: model.selection == item.id && model.marked.count > 1,
+                 tagLine: model.tagLine(item))
             .id(item.id)
-            .help(item.group.isEmpty ? item.url.lastPathComponent : "\(item.group) / \(item.url.lastPathComponent)")
+            // 切れて見えない名前とタグも、マウスを乗せれば全部読める
+            .help((item.group.isEmpty ? item.url.lastPathComponent : "\(item.group) / \(item.url.lastPathComponent)")
+                  + (model.tags[item.url].map { "\n" + $0.joined(separator: "・") } ?? ""))
             .onTapGesture(count: 2) {
                 model.selection = item.id
                 model.zoom()
@@ -359,7 +418,7 @@ struct ContentView: View {
             // ほかのアプリへドラッグ（選んでいる全部。Finder ならコピー、メール・チャットなら添付）
             .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in startDrag(item) })
             // フォルダのタイルへ画像をドラッグすると、その中へ移す
-            .modifier(FolderDropTarget(item: item, dropTarget: $dropTarget))
+            .modifier(FolderDropTarget(item: item, dropTarget: $dropTarget, hint: $dropHint))
             .contextMenu {
                 if !item.isVideo {
                     Button("画像をコピー") { model.copyImage(item) }
@@ -370,6 +429,14 @@ struct ContentView: View {
                     Divider()
                     Button("影を付けてコピー") { model.copyImageWithShadow(item) }
                     Button("影を付けて保存") { model.saveWithShadow(item) }
+                    Button("JPEG に変えてコピー") { model.makeJPEG(item, copy: true) }
+                    Button("JPEG に変えて保存") { model.makeJPEG(item, copy: false) }
+                }
+                if !item.isFolder, !item.isVideo {
+                    Divider()
+                    Button("タグ…") { model.openTagPopup(item) }
+                    Button("タグをすべて外す") { model.removeAllTags(item) }
+                        .disabled(!model.hasTags(item))
                 }
                 Divider()
                 Button("拡大") {
@@ -449,6 +516,7 @@ struct ContentView: View {
         guard press.modifiers.isDisjoint(with: [.command, .option, .control]) else { return .ignored }
         // お気に入りの一覧が出ているときは、ここで全部受ける（後ろの画面を動かさない）
         if model.showFavoritePopup { return handleFavoritePopupKey(press) }
+        if model.tagPopup != nil { return .ignored }   // タグの窓の入力欄が受け取る
         // 書き込み中のキーは、書き込みの画面が受け取る
         if let session = model.markup {
             session.view?.takeFocus()
@@ -502,14 +570,18 @@ struct ContentView: View {
         // 撮影の保存先へ（拡大中の 0 は「最初から」などに使うので、一覧のときだけ）
         case "0" where !model.isZoomed: model.openCaptureFolder(); return .handled
         case "x": model.capture(); return .handled   // 撮る
+        case "X": model.capture(here: true); return .handled   // 撮って、開いているフォルダへ
         case "b": model.openFavoritePopup(); return .handled   // お気に入りの一覧
+        case "B": model.showSidebar.toggle(); return .handled   // 左のお気に入り
         case "y": model.copyImage(); return .handled
         case "Y": model.copyFile(); return .handled
         case "c": model.copyPath(); return .handled
         case "o": model.openInDefaultApp(); return .handled
+        case "O": model.openFolderInFinder(); return .handled   // 表示中のフォルダを Finder で
         case "i": model.showInfo.toggle(); return .handled
         case "s": model.cycleSortOrder(); return .handled
         case "S": model.cycleSortOrder(forward: false); return .handled
+        case "T" where !zoom.cropping: model.openTagPopup(); return .handled   // タグ（拡大中の t はトリミングなので ⇧）
         case "?": openWindow(id: "keys"); return .handled   // キーの一覧（⌘/ と同じ）
         // お気に入りのフォルダへ（1〜9 番目）
         case "1", "2", "3", "4", "5", "6", "7", "8", "9":
@@ -581,7 +653,9 @@ struct ContentView: View {
         case .upArrow: moveRow(down: false, extend: extend); return .handled
         case .downArrow: moveRow(down: true, extend: extend); return .handled
         case .return, .space: model.zoom(); return .handled
-        case .escape: model.clearSelection(); return .handled
+        case .escape:   // 絞り込みをやめる → 選ぶのをやめる
+            if model.isTagFiltering { model.clearTagFilter() } else { model.clearSelection() }
+            return .handled
         default: break
         }
         if isBackspace(press) { model.goUp(); return .handled } // 上のフォルダへ（⌘↑ と同じ）
@@ -591,6 +665,7 @@ struct ContentView: View {
         case "k": moveRow(down: false)
         case "j": moveRow(down: true)
         case "r": model.reload()
+        case "t": model.openTagPopup()
         case "z": model.stepTileSize(larger: true)
         case "Z": model.stepTileSize(larger: false)
         case "v": model.cycleMediaFilter()                 // すべて → 写真 → 動画
@@ -719,6 +794,7 @@ private struct GroupHeader: View {
     @Environment(FolderModel.self) private var model
     let group: ItemGroup
     let rootName: String
+    @Binding var hint: DropReceiver.Hint?
     @State private var targeted = false
 
     var body: some View {
@@ -733,9 +809,8 @@ private struct GroupHeader: View {
         .padding(.top, 4)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(targeted ? 0.25 : 0)))
         .contentShape(Rectangle())
-        .dropDestination(for: URL.self) { urls, _ in
-            model.move(DragSource.shared.originals(urls), into: group.folder)
-        } isTargeted: { targeted = $0 }
+        .onDrop(of: DropReceiver.types, delegate: DropReceiver(model: model, folder: group.folder, isFolderItem: true,
+                                                               hint: $hint, highlight: { targeted = $0 }))
     }
 }
 
@@ -744,6 +819,7 @@ private struct FolderDropTarget: ViewModifier {
     @Environment(FolderModel.self) private var model
     let item: ImageItem
     @Binding var dropTarget: ImageItem.ID?
+    @Binding var hint: DropReceiver.Hint?
 
     func body(content: Content) -> some View {
         if item.isFolder {
@@ -753,11 +829,10 @@ private struct FolderDropTarget: ViewModifier {
                         RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: 3)
                     }
                 }
-                .dropDestination(for: URL.self) { urls, _ in
-                    model.move(DragSource.shared.originals(urls), into: item.url)
-                } isTargeted: { targeted in
-                    if targeted { dropTarget = item.id } else if dropTarget == item.id { dropTarget = nil }
-                }
+                .onDrop(of: DropReceiver.types, delegate: DropReceiver(
+                    model: model, folder: item.url, isFolderItem: true, hint: $hint, highlight: { targeted in
+                        if targeted { dropTarget = item.id } else if dropTarget == item.id { dropTarget = nil }
+                    }))
         } else {
             content
         }

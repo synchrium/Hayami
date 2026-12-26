@@ -6,10 +6,28 @@
 # 署名の名前に Apple ID のメールアドレスと Team ID が入る。配るものにはそれを入れないため、
 # 名前の無い「アドホック署名」（codesign -s -）でビルドし直す。
 #
-# 使い方: Scripts/build-dist.sh
+# 使い方: Scripts/build-dist.sh              アドホック署名（手元で試す用）
+#         Scripts/build-dist.sh --notarize   Developer ID で署名して、Apple の公証を受ける（配る用）
+# 公証には、キーチェーンに次の 2 つが要る（どちらも名前や番号をスクリプトに書かない）：
+#   - Developer ID Application の証明書
+#   - xcrun notarytool store-credentials で登録した認証情報（名前は synchrium-notary。NOTARY_PROFILE で変えられる）
 # できるもの: dist/Hayami.app と dist/Hayami-<バージョン>.zip
 #
 set -euo pipefail
+
+NOTARIZE=0
+case ${1:-} in
+    --notarize) NOTARIZE=1 ;;
+    "") ;;
+    *) echo "使い方: Scripts/build-dist.sh [--notarize]"; exit 1 ;;
+esac
+PROFILE=${NOTARY_PROFILE:-synchrium-notary}
+if (( NOTARIZE )); then
+    # 先に確かめる（ビルドしてから足りないと分かるのを避ける）
+    IDENTITY=$(security find-identity -v -p codesigning | awk '/"Developer ID Application: / {print $2; exit}')
+    [[ -n $IDENTITY ]] || { echo "Developer ID Application の証明書がありません"; exit 1; }
+    xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null || { echo "公証の認証情報（$PROFILE）を使えません"; exit 1; }
+fi
 
 cd "${0:A:h}/.."
 ROOT=$PWD
@@ -30,7 +48,13 @@ xcodebuild -project Hayami.xcodeproj -scheme Hayami -configuration Release \
     ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
     ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO DEPLOYMENT_POSTPROCESSING=YES \
     PROVISIONING_PROFILE_SPECIFIER= \
-    build | grep -E "error:|warning: .*sign|BUILD" || true
+    build > "$DERIVED-build.log" 2>&1 || {
+        grep -E "error:" "$DERIVED-build.log" | sort -u
+        # ここで止めないと、前のビルドの古い .app を新しい版として配ってしまう（12-24 に起きかけた）
+        echo "ビルドに失敗しました（$DERIVED-build.log）"
+        exit 1
+    }
+grep -E "warning: .*sign|BUILD" "$DERIVED-build.log" || true
 
 APP=$DERIVED/Build/Products/Release/Hayami.app
 [[ -d $APP ]] || { echo "ビルドに失敗しました"; exit 1; }
@@ -86,7 +110,35 @@ echo "Universal: $ARCHS_IN"
 # ファイルとして zip に入り、アーカイブユーティリティ以外（Nakami や Windows）ではそのまま見えてしまう。
 # 署名は拡張属性ではなく _CodeSignature などのファイルにあるので、外しても困らない）
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$DIST/Hayami.app/Contents/Info.plist")
-ditto -c -k --norsrc --noextattr --noacl --keepParent "$DIST/Hayami.app" "$DIST/Hayami-$VERSION.zip"
+pack() { ditto -c -k --norsrc --noextattr --noacl --keepParent "$DIST/Hayami.app" "$1"; }
+
+# 公証：Developer ID で署名し直し、Apple に送って検査を受け、合格の印（チケット）をアプリに付ける。
+# 個人の情報の検査は、この前（アドホック署名のとき）に済ませている。Developer ID の署名には登録した名前と Team ID が必ず入る
+if (( NOTARIZE )); then
+    echo "--- 公証"
+    codesign --force --options runtime --timestamp --sign "$IDENTITY" "$DIST/Hayami.app"
+    codesign --verify --deep --strict "$DIST/Hayami.app"
+    UPLOAD=$(mktemp -d)/Hayami-$VERSION.zip
+    pack "$UPLOAD"
+    RESULT=$(xcrun notarytool submit "$UPLOAD" --keychain-profile "$PROFILE" --wait --timeout 30m --output-format json) || true
+    rm -rf "${UPLOAD:h}"
+    STATUS=$(print -r -- "$RESULT" | plutil -extract status raw - 2>/dev/null || true)
+    ID=$(print -r -- "$RESULT" | plutil -extract id raw - 2>/dev/null || true)
+    echo "結果: ${STATUS:-不明}（$ID）"
+    if [[ $STATUS != Accepted ]]; then
+        print -r -- "$RESULT"
+        [[ -n $ID ]] && xcrun notarytool log "$ID" --keychain-profile "$PROFILE" || true
+        exit 1
+    fi
+    xcrun stapler staple -q "$DIST/Hayami.app"
+    xcrun stapler validate -q "$DIST/Hayami.app" && echo "合格の印: OK"
+    # ダウンロードして開くときと同じ判定
+    spctl --assess --type execute -vv "$DIST/Hayami.app" 2>&1 | grep -E "accepted|rejected|source="
+    spctl --assess --type execute "$DIST/Hayami.app"
+    touch "$DIST/Hayami.app"
+fi
+
+pack "$DIST/Hayami-$VERSION.zip"
 if zipinfo -1 "$DIST/Hayami-$VERSION.zip" | grep -qE '(^|/)\._'; then
     echo "zip に ._ で始まるファイルが入っています"
     exit 1

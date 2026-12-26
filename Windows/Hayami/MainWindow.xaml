@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Hayami"
         Title="{Binding WindowTitle}" Height="700" Width="1000" Icon="Hayami.ico"
-        PreviewKeyDown="Window_PreviewKeyDown" Activated="Window_Activated" Deactivated="Window_Deactivated">
+        PreviewKeyDown="Window_PreviewKeyDown" AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop"
+        Activated="Window_Activated" Deactivated="Window_Deactivated">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
@@ -25,6 +26,11 @@
                         <Separator Tag="image" />
                         <MenuItem Tag="image" Header="{local:T '影を付けてコピー'}" InputGestureText="Ctrl+Shift+Alt+C" Click="CopyShadow_Click" />
                         <MenuItem Tag="image" Header="{local:T '影を付けて保存'}" Click="SaveShadow_Click" />
+                        <MenuItem Tag="image" Header="{local:T 'JPEG に変えてコピー'}" Click="CopyJpeg_Click" />
+                        <MenuItem Tag="image" Header="{local:T 'JPEG に変えて保存'}" Click="SaveJpeg_Click" />
+                        <Separator Tag="image" />
+                        <MenuItem Tag="image" Header="{local:T 'タグ…'}" InputGestureText="T" Click="TagSelected_Click" />
+                        <MenuItem Tag="image" Header="{local:T 'タグをすべて外す'}" Click="RemoveAllTags_Click" />
                         <Separator />
                         <MenuItem Header="{local:T '既定のアプリで開く'}" InputGestureText="O" Click="OpenDefault_Click" />
                         <MenuItem Header="{local:T 'エクスプローラーで表示'}" Click="Reveal_Click" />
@@ -80,6 +86,20 @@
                         <TextBlock Text="{Binding Name}" Width="{Binding Side}" Margin="0,6,0,0"
                                    FontSize="{Binding DataContext.TileFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                    TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <!-- タグ（フォルダの中にタグが 1 つもなければ、行ごと出さない） -->
+                        <TextBlock Text="{Binding TagText}" Width="{Binding Side}" Opacity="0.65"
+                                   FontSize="{Binding DataContext.TileFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                   TextAlignment="Center" TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding TagText}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </StackPanel>
                 </Border>
                 <!-- 何枚か選んでいるときの「いま見ている 1 枚」は枠を太く（重ねて描くので中身はずれない） -->
@@ -134,6 +154,11 @@
                 </Style>
             </DockPanel.Resources>
 
+            <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding ShowSidebar, Mode=OneWay}" Click="Sidebar_Click"
+                          Focusable="False" Padding="10,6" Margin="0,0,6,0" VerticalAlignment="Center"
+                          ToolTip="{local:T 'お気に入りを左に表示 / 隠す（Shift+B）'}">
+                <TextBlock Text="&#xE90C;" Style="{StaticResource Icon}" />
+            </ToggleButton>
             <Button DockPanel.Dock="Left" Click="GoUp_Click" IsEnabled="{Binding CanGoUp}" Style="{StaticResource IconButton}"
                     Margin="0,0,6,0" ToolTip="{local:T '上のフォルダへ（Backspace・Alt＋↑）'}">
                 <TextBlock Text="&#xE74A;" Style="{StaticResource Icon}" />
@@ -179,7 +204,7 @@
                 </StackPanel>
             </Button>
             <Button DockPanel.Dock="Right" Click="OpenFolder_Click" Style="{StaticResource IconButton}"
-                    ToolTip="{local:T 'フォルダを開く…'}">
+                    ToolTip="{local:T 'フォルダを開く…（Ctrl+O）'}">
                 <TextBlock Text="&#xE838;" Style="{StaticResource Icon}" />
             </Button>
             <Button DockPanel.Dock="Right" Click="Reload_Click" Style="{StaticResource IconButton}" ToolTip="{local:T '読み直す'}">
@@ -194,7 +219,7 @@
             </Button>
             <!-- 撮る（Windows の「切り取り」を呼ぶ） -->
             <Button DockPanel.Dock="Right" Click="Capture_Click" Style="{StaticResource IconButton}"
-                    ToolTip="{local:T 'スクリーンショットを撮る（X）'}">
+                    ToolTip="{local:T 'スクリーンショットを撮る（X。Shift+X なら開いているフォルダへ）'}">
                 <TextBlock Text="&#xE722;" Style="{StaticResource Icon}" />
             </Button>
             <!-- すべて・写真・動画 -->
@@ -261,7 +286,13 @@
                                 <TextBlock Text="{Binding Separator}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                            FontSize="10" VerticalAlignment="Center" Margin="2,0" Opacity="0.6" />
                                 <Button Content="{Binding Name}" Click="Crumb_Click" Focusable="False"
-                                        Background="Transparent" BorderThickness="0" Padding="6,3" ToolTip="{Binding Path}" />
+                                        Background="Transparent" BorderThickness="0" Padding="6,3" ToolTip="{Binding Path}">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="{local:T 'エクスプローラーで開く'}" Click="CrumbReveal_Click" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                </Button>
                             </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -287,6 +318,35 @@
                         </Style>
                     </ScrollViewer.Style>
                     <StackPanel Margin="16" DataContext="{Binding Info}">
+                        <!-- タグ（× で外す） -->
+                        <StackPanel Margin="0,0,0,16" DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    Visibility="{Binding CanTagSelected, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{local:T 'タグ'}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,6" />
+                            <ItemsControl ItemsSource="{Binding SelectedTags}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="12" Padding="10,2,4,2" Margin="0,0,6,6"
+                                                Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Click="RemoveTag_Click" Focusable="False" Padding="5"
+                                                        Background="Transparent" BorderThickness="0" Margin="2,0,0,0"
+                                                        ToolTip="{local:T 'このタグを外す'}">
+                                                    <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9" />
+                                                </Button>
+                                                <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Content="{local:T '＋ タグ…'}" Click="AddTag_Click" Focusable="False" HorizontalAlignment="Left" Padding="10,4" />
+                        </StackPanel>
                         <ItemsControl ItemsSource="{Binding Sections}" Focusable="False">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:InfoSection}">
@@ -329,6 +389,113 @@
             </Grid>
         </Border>
 
+        <!-- 左のお気に入り（Shift+B）。右の端をつかんで幅を変える -->
+        <Border x:Name="Sidebar" DockPanel.Dock="Left" Width="{Binding SidebarWidth}" BorderThickness="0,0,1,0"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                Visibility="{Binding ShowSidebar, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWE" Focusable="False" DragDelta="SidebarEdge_DragDelta">
+                    <Thumb.Template>
+                        <ControlTemplate TargetType="Thumb">
+                            <Border Background="Transparent" />
+                        </ControlTemplate>
+                    </Thumb.Template>
+                </Thumb>
+                <Button DockPanel.Dock="Bottom" Content="{local:T '＋ このフォルダを追加'}" Click="AddFavorite_Click" Focusable="False"
+                        Margin="8,4,2,8" Padding="8,5" ToolTip="Ctrl+D" HorizontalAlignment="Stretch"
+                        Visibility="{Binding CanAddFavorite, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock DockPanel.Dock="Top" Text="{local:T 'お気に入り'}" FontSize="12" FontWeight="SemiBold" Opacity="0.65" Margin="16,8,8,4" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <ItemsControl x:Name="FavoriteList" ItemsSource="{Binding FavoriteRows}" Focusable="False" Margin="8,0,2,8" VerticalAlignment="Top">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:FavoriteRow}">
+                                <Grid Height="32" Background="Transparent" ToolTip="{Binding Tip}" AllowDrop="True"
+                                      DragOver="Favorite_DragOver" DragLeave="Favorite_DragLeave" Drop="Favorite_Drop"
+                                      MouseLeftButtonDown="Favorite_MouseLeftButtonDown" MouseMove="Favorite_MouseMove"
+                                      MouseLeftButtonUp="Favorite_MouseLeftButtonUp" LostMouseCapture="Favorite_LostMouseCapture">
+                                    <Grid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="{local:T 'エクスプローラーで開く'}" Click="FavoriteExplorer_Click" />
+                                            <Separator />
+                                            <MenuItem Header="{local:T '選んでいる写真をここへ移動'}" Click="FavoriteMoveHere_Click" />
+                                            <MenuItem Header="{local:T '選んでいる写真をここへコピー'}" Click="FavoriteCopyHere_Click" />
+                                            <Separator />
+                                            <MenuItem Header="{local:T 'お気に入りから外す'}" IsEnabled="{Binding CanRemove}" Click="FavoriteRemove_Click" />
+                                        </ContextMenu>
+                                    </Grid.ContextMenu>
+                                    <Border CornerRadius="6" Margin="0,1" Opacity="0.14" Background="{DynamicResource TextFillColorPrimaryBrush}"
+                                            Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVisibility}}" />
+                                    <Border CornerRadius="6" Margin="0,1" Opacity="0.4" Background="{DynamicResource SelectionBrush}"
+                                            Visibility="{Binding IsDropTarget, Converter={StaticResource BoolToVisibility}}" />
+                                    <DockPanel Margin="8,0">
+                                        <DockPanel.Style>
+                                            <Style TargetType="DockPanel">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsDragged}" Value="True">
+                                                        <Setter Property="Opacity" Value="0.4" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DockPanel.Style>
+                                        <TextBlock Text="{Binding Number}" Width="16" Opacity="0.6" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="2,0,8,0"
+                                                   VerticalAlignment="Center" Foreground="{DynamicResource {x:Static SystemColors.AccentColorBrushKey}}" />
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <Border Height="2" VerticalAlignment="Top" Background="{DynamicResource SelectionBrush}"
+                                            Visibility="{Binding LineAbove, Converter={StaticResource BoolToVisibility}}" />
+                                    <Border Height="2" VerticalAlignment="Bottom" Background="{DynamicResource SelectionBrush}"
+                                            Visibility="{Binding LineBelow, Converter={StaticResource BoolToVisibility}}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- 一覧の上のタグの列（タグの付いた写真があるときだけ。いつも 1 行で、入りきらなければ横にスクロール） -->
+        <Border x:Name="TagBar" DockPanel.Dock="Top" Padding="12,6" BorderThickness="0,0,0,1"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                Visibility="{Binding ShowsTagBar, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding ShowsEveryTag, Mode=OneWay}" Click="EveryTag_Click" Focusable="False" Padding="11,4">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{local:T 'すべて'}" />
+                        <TextBlock Text="{Binding EveryCount}" Opacity="0.7" Margin="6,0,0,0" />
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding ShowsUntagged, Mode=OneWay}" Click="Untagged_Click" Focusable="False" Padding="11,4" Margin="6,0,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{local:T 'タグなし'}" />
+                        <TextBlock Text="{Binding UntaggedCount}" Opacity="0.7" Margin="6,0,0,0" />
+                    </StackPanel>
+                </ToggleButton>
+                <Border DockPanel.Dock="Left" Width="1" Margin="10,4" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                <ScrollViewer x:Name="TagScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False"
+                              PreviewMouseWheel="TagScroll_MouseWheel" ScrollChanged="TagScroll_ScrollChanged">
+                    <ItemsControl ItemsSource="{Binding TagChips}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:TagChip}">
+                                <ToggleButton IsChecked="{Binding IsOn, Mode=OneWay}" IsEnabled="{Binding IsEnabled}" Click="TagChip_Click"
+                                              Focusable="False" Padding="11,4" Margin="0,0,6,0" ToolTip="{Binding Tag}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Tag}" MaxWidth="240" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Count}" Opacity="0.7" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </ToggleButton>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
         <Grid>
             <!-- タイルの一覧：行ごとに並べ、見えている行だけを作る -->
             <ItemsControl x:Name="RowsView" ItemsSource="{Binding Rows}" Focusable="True"
@@ -341,6 +508,13 @@
                           SizeChanged="RowsView_SizeChanged"
                           MouseLeftButtonDown="RowsView_MouseLeftButtonDown"
                           AllowDrop="True" PreviewDragOver="RowsView_PreviewDragOver">
+                <!-- 何もないところの右クリック -->
+                <ItemsControl.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="{local:T 'このフォルダをエクスプローラーで開く'}" InputGestureText="Ctrl+E" Click="OpenInExplorer_Click" />
+                        <MenuItem Header="{local:T '読み直す'}" InputGestureText="R" Click="Reload_Click" />
+                    </ContextMenu>
+                </ItemsControl.ContextMenu>
                 <ItemsControl.Template>
                     <ControlTemplate TargetType="ItemsControl">
                         <ScrollViewer CanContentScroll="True" Focusable="False" Background="Transparent"
@@ -391,9 +565,12 @@
                     <ContextMenu>
                         <MenuItem Tag="view" Header="{local:T '書き込み'}" InputGestureText="E" Click="StartMarkup_Click" />
                         <MenuItem Tag="view" Header="{local:T 'トリミング'}" InputGestureText="T" Click="StartCrop_Click" />
+                        <MenuItem Tag="view" Header="{local:T 'タグ…'}" InputGestureText="Shift+T" Click="TagSelected_Click" />
                         <Separator Tag="view" />
                         <MenuItem Tag="view" Header="{local:T '画像をコピー'}" InputGestureText="Ctrl+C" Click="CopyImage_Click" />
                         <MenuItem Tag="view" Header="{local:T '影を付けてコピー'}" InputGestureText="Ctrl+Shift+Alt+C" Click="CopyShadow_Click" />
+                        <MenuItem Tag="view" Header="{local:T 'JPEG に変えてコピー'}" Click="CopyJpeg_Click" />
+                        <MenuItem Tag="view" Header="{local:T 'JPEG に変えて保存'}" Click="SaveJpeg_Click" />
                         <MenuItem Tag="crop" Header="{local:T '切り取ってコピー'}" InputGestureText="Enter" Click="CropCopy_Click" />
                         <MenuItem Tag="crop" Header="{local:T '切り取って影を付けてコピー'}" InputGestureText="Shift+Enter" Click="CropCopyShadow_Click" />
                         <MenuItem Tag="crop" Header="{local:T '切り取って保存'}" InputGestureText="Ctrl+S" Click="CropSave_Click" />
@@ -538,6 +715,13 @@
                 <TextBlock Text="{Binding Toast}" FontWeight="Medium" />
             </Border>
 
+            <!-- タグで絞り込んだら 1 枚もないとき -->
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                        Visibility="{Binding HasNoMatch, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{local:T 'この組み合わせの写真はありません'}" FontSize="16" Margin="0,0,0,16" />
+                <Button Content="{local:T 'すべて表示'}" Click="EveryTag_Click" Focusable="False" HorizontalAlignment="Center" />
+            </StackPanel>
+
             <!-- 画像がない・開けないとき -->
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
                         Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibility}}">
@@ -545,6 +729,37 @@
                            MaxWidth="480" Margin="0,0,0,16" />
                 <Button Content="{local:T 'フォルダを開く…'}" Click="OpenFolder_Click" HorizontalAlignment="Center" />
             </StackPanel>
+
+            <!-- ほかのアプリからドラッグしている間：受け取れる印の枠と、行き先の名前 -->
+            <Grid x:Name="DropHint" Visibility="Collapsed" IsHitTestVisible="False">
+                <Border x:Name="DropFrame" BorderThickness="3" CornerRadius="8" Margin="3" BorderBrush="{DynamicResource {x:Static SystemColors.AccentColorBrushKey}}" />
+                <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,20" Padding="16,8" CornerRadius="16"
+                        Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                    <TextBlock x:Name="DropHintText" FontWeight="Medium" />
+                </Border>
+            </Grid>
+
+            <!-- タグを付ける窓（t）。Enter で付ける / 外す（すぐ反映） -->
+            <Grid x:Name="TagWindow" Visibility="Collapsed" Background="#66000000" MouseDown="TagWindowBackdrop_MouseDown">
+                <Border HorizontalAlignment="Center" VerticalAlignment="Top" Width="440" Margin="12,48,12,12"
+                        Padding="14" CornerRadius="12" MouseDown="TagWindowCard_MouseDown"
+                        Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock x:Name="TagTitle" FontWeight="SemiBold" FontSize="15" Margin="2,0,0,8" TextTrimming="CharacterEllipsis" />
+                        <TextBox x:Name="TagInput" Margin="0,0,0,8" TextChanged="TagInput_TextChanged" ToolTip="{local:T '探す・新しいタグを入力'}" />
+                        <ListBox x:Name="TagList" Focusable="False" MaxHeight="260" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+                        <TextBlock x:Name="TagEmpty" Text="{local:T 'まだタグがありません。上に入力してください'}" Opacity="0.65" Margin="4" />
+                        <Button x:Name="TagClear" Content="{local:T 'タグをすべて外す'}" Click="RemoveAllTags_Click" Focusable="False" Margin="0,8,0,0"
+                                ToolTip="{local:T 'この窓の写真に付いているタグを全部外す（Ctrl+Z で戻せます）'}" />
+                        <TextBlock Text="{local:T '↑↓ 選ぶ   Enter 付ける / 外す（すぐ反映）   Esc 閉じる   Ctrl+Z 取り消す'}" FontSize="11" Opacity="0.65"
+                                   TextWrapping="Wrap" Margin="2,10,0,0" />
+                        <TextBlock x:Name="TagPartHint" Text="{local:T '「−」は、一部の写真にだけ付いているタグ'}" FontSize="11" Opacity="0.65"
+                                   TextWrapping="Wrap" Margin="2,3,0,0" />
+                    </StackPanel>
+                </Border>
+            </Grid>
 
             <!-- お気に入りの一覧（b）。後ろを少し暗くして、真ん中に出す -->
             <Grid x:Name="FavPopup" Visibility="Collapsed" Background="#66000000" MouseDown="FavPopupBackdrop_MouseDown">

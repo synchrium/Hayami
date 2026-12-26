@@ -21,7 +21,7 @@ You can also tidy up as you look: move screenshots to the Trash, sort them into 
 *Hayami* (早見) is Japanese for "a quick look". It is a sister app of [Nakami](https://github.com/synchrium/Nakami) ("contents") and [Mitame](https://github.com/synchrium/Mitame) ("how things look").
 
 > [!NOTE]
-> **Hayami is in beta.** It has only been tested on one Mac and two Windows PCs so far (see [Tested setups](#tested-setups)).
+> Hayami has been tested on one Mac and two Windows PCs so far (see [Tested setups](#tested-setups)).
 > If you try it, please tell us how it went in [Issues](https://github.com/synchrium/Hayami/issues) — it helps a lot.
 
 ## Why Hayami?
@@ -74,8 +74,13 @@ On both, the single keys `y` (image), `Y` (file), and `c` (path) work too.
 - **Videos in the grid** — videos show ▶ and their length. Filter with **All / Photos / Videos** (since v0.8)
 - **Play videos** — in the large view. **Shift+Space** pauses, **Shift+← →** skips 10 seconds, **↑ ↓** changes the volume and **m** turns sound on / off (remembered). Videos of a minute or longer **resume where you left off** (press **0** to start over). The video file is never changed (since v0.8; [some formats need extra software](#what-you-need-to-play-videos))
 - **Take a screenshot** — press **x** (or the camera button; ⌥⌘S on the Mac). The Mac lets you drag to choose the area, Windows opens the Snipping Tool. The new picture appears at the top, already selected, ready to copy. The first time on the Mac, allow Screen Recording when asked, then reopen Hayami (since v0.9)
+- **Take one into the open folder** — **⇧x** / **Shift+X** puts the screenshot in the folder you have open instead of the capture folder. ⌘Z / Ctrl+Z undoes it (moves it to the Trash) (since v1.0)
 - **The capture folder (`0`)** — **0** opens the folder where screenshots are saved, and **⇧0** moves the selected images into it. By default it is the same place your system uses (⇧⌘5 → Options on the Mac, Pictures → Screenshots on Windows); you can change it in Settings (since v0.9)
 - **Favorites list** — press **b** to open a list of your favorite folders in the middle of the window. Choose with `j` `k` or ↑ ↓, open with Return, or move the selected images there with ⇧Return. **/** narrows the list down, **0–9** jump straight to one (since v0.9)
+- **Favorites on the left** — **⇧B** shows your favorite folders on the left. Drop photos on one to move them there, or hold ⌥ (Mac) / Ctrl (Windows) to copy (since v1.0)
+- **Tag photos** — press **t** (⇧T while zoomed) to add or remove tags, then click a tag above the grid to show only those photos. Tags are stored inside the JPEG or PNG in a standard format (XMP), so other software that supports it can read them. The picture itself is not changed. For HEIC, Hayami makes a separate JPEG and tags that (since v1.0)
+- **Drop photos and videos in** — drag them from another app or folder into the window to copy them into the open folder (since v1.0)
+- **Convert to JPEG** — right-click a HEIC or other photo to copy or save it as JPEG. The original is kept (since v1.0)
 - **Switch the view with one key** — **v** cycles All → Photos → Videos (⇧V goes back), **u** turns "include subfolders" on and off (since v0.9)
 - **Full screen** — **F11** on Windows (on the Mac, the green button or fn+F). While zoomed, photos and videos fill the screen; Esc or F11 brings you back (since v0.9)
 - **Zoom** — see one image large; step through the folder, zoom in and out, view at actual size, or **rotate it for viewing** (the file is not changed)
@@ -136,27 +141,9 @@ Download the file you need from the [Releases page](https://github.com/synchrium
 
 #### Opening Hayami for the first time (Mac)
 
-Hayami is free and is not notarized by Apple (that requires a paid Apple Developer membership),
-so macOS asks you to confirm before opening it the first time.
-
-1. Double-click Hayami in the Applications folder. You will see **"Hayami" Not Opened**. Click **Done**.
-   (Do not click "Move to Trash".)
-2. Open **System Settings → Privacy & Security** and scroll down to the **Security** section.
-3. Next to **"Hayami" was blocked to protect your Mac**, click **Open Anyway**.
-4. Click **Open Anyway** again, and enter your password (or use Touch ID).
-
-After this, Hayami opens normally.
-
-<details>
-<summary>Using Terminal instead</summary>
-
-If you are comfortable with Terminal, this command does the same thing as the steps above:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/Hayami.app
-```
-
-</details>
+Since v1.0, Hayami is **notarized** by Apple (automatically checked for malicious software).
+The first time you open it, macOS may ask you to confirm an app downloaded from the internet. Click **Open**.
+You no longer need to allow it in System Settings, as you did up to v0.9.
 
 ### Windows
 
@@ -182,9 +169,7 @@ After this, Hayami opens normally.
 When a new version is out, Hayami shows a notice at the top of the window (since v0.3). Click **View** to open the release page and download it.
 Quit Hayami, and replace the old `Hayami.app` / `Hayami.exe` with the new one.
 Your settings (last folder, sort order, tile size, appearance) are kept.
-**macOS treats each new version as a new app, so you need to do the steps in
-[Opening Hayami for the first time](#opening-hayami-for-the-first-time-mac) again.**
-On Windows, SmartScreen may ask again too.
+On Windows, SmartScreen may ask again.
 
 ## How to use
 
@@ -242,9 +227,12 @@ Keys without ⌘ / Ctrl are the same on the Mac and on Windows.
 | ⇧`1`–`9` | Move the selected images into a favorite folder | Shift+`1`–`9` |
 | ⇧`0` | Move the selected images into the capture folder | |
 | `x` / ⌥⌘S | Take a screenshot | Take a screenshot (not while cropping or marking up) |
+| ⇧`x` | Take a screenshot into the open folder | Same |
 | `b` | Favorites list | Favorites list |
 | `v` / `V` | Next / previous: All, Photos, Videos | |
 | `u` | Include subfolders on / off | |
+| `t` / ⇧`T` | Add / remove tags | ⇧`T` only (`t` crops) |
+| ⇧`B` | Show / hide favorites on the left | Same |
 | F11 | Full screen (Windows) | Full screen (Windows) |
 
 Keys with ⌘ / Ctrl:
@@ -277,7 +265,7 @@ Keys with ⌘ / Ctrl:
 
 ## Feedback
 
-Hayami is in beta, and your feedback will shape 1.0. Please feel free to open an [issue](https://github.com/synchrium/Hayami/issues):
+Hayami keeps growing with your feedback. Please feel free to open an [issue](https://github.com/synchrium/Hayami/issues):
 
 - Whether it works on your Mac or PC (please include the model and OS version)
 - Bugs, or anything that was confusing
@@ -293,7 +281,7 @@ You need Xcode 27 or later.
 2. In **Signing & Capabilities**, choose your own team for the Hayami target.
 3. Press ⌘R.
 
-To make the same build as the releases (ad hoc signed, Universal, no personal information inside the app), run:
+To make a build for distribution (ad hoc signed, Universal), run the script below. Releases add `--notarize`, which signs with a Developer ID and has Apple notarize the app.
 
 ```sh
 Scripts/build-dist.sh

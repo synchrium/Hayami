@@ -53,6 +53,7 @@ public partial class MainWindow
         foreach (var bar in new FrameworkElement[] { TopBar, StatusBar, UpdateBar, VideoBar }) bar.MaxHeight = max;
         TopBar.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
         InfoPanel.MaxWidth = max;
+        Sidebar.MaxWidth = max;
         ZoomPanel.Background = only ? Brushes.Black : Brushes.Transparent;
         SetActiveLook(IsActive);
     }

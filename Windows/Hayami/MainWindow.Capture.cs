@@ -28,12 +28,19 @@ public partial class MainWindow
     private bool overlaySeen;
     private bool captureFound;
     private uint clipboardBeforeCapture;
+    private string? captureInto; // Shift+X：撮影の保存先ではなく、押したときに開いていたフォルダへ
     private DateTime? cancelledAt; // やめたと見て窓を戻した時刻（念のため、もう少しだけ見張る）
 
     private void Capture_Click(object sender, RoutedEventArgs e) => StartCapture();
 
-    private async void StartCapture()
+    /// <summary>here（Shift+X）なら、撮影の保存先ではなく、いま開いているフォルダに入れる</summary>
+    private async void StartCapture(bool here = false)
     {
+        if (here && model.Folder == null)
+        {
+            model.ShowToast(L.T("先にフォルダを開いてください"));
+            return;
+        }
         if (captureTimer != null)
         {
             if (cancelledAt == null) return; // 撮っている途中
@@ -57,6 +64,7 @@ public partial class MainWindow
         }
 
         captureStarted = DateTime.UtcNow;
+        captureInto = here ? model.Folder : null;
         overlayClosedAt = null;
         overlaySeen = false;
         captureFound = false;
@@ -134,7 +142,7 @@ public partial class MainWindow
         for (var i = 0; i < 50 && !IsWritten(path); i++) await Task.Delay(100);
         EndCapture();
         RestoreAfterCapture();
-        model.ReceiveCapture(path);
+        model.ReceiveCapture(path, captureInto);
         RowsView.Focus();
     }
 

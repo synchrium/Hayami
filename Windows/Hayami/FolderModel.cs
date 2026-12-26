@@ -10,12 +10,13 @@ using System.IO;
 namespace Hayami;
 
 /// <summary>開いているフォルダと、その中の画像の一覧</summary>
-public sealed class FolderModel : ObservableObject
+public sealed partial class FolderModel : ObservableObject
 {
     private readonly Settings settings = Settings.Load();
     /// <summary>画面の側で覚える設定（動画の音量）</summary>
     public Settings Settings => settings;
-    private List<TileViewModel> tiles = [];
+    /// <summary>フォルダの中の全部と、そのうち見えている分（タグで絞り込んでいなければ同じ）</summary>
+    private List<TileViewModel> allTiles = [], tiles = [];
 
     /// <summary>タイル 1 枚が使う横幅のうち、画像以外の分（内側の余白 8×2・枠 2×2・すき間 6×2）</summary>
     public const double TileExtra = 8 * 2 + 2 * 2 + 6 * 2;
@@ -59,7 +60,8 @@ public sealed class FolderModel : ObservableObject
             settings.SeparatesFolders = value;
             settings.Save();
             Notify();
-            tiles = Arranged(tiles);
+            allTiles = Arranged(allTiles);
+            tiles = Filtered(allTiles);
             RebuildRows();
             NotifyTitle();
             ScrollRequested?.Invoke();
@@ -128,6 +130,8 @@ public sealed class FolderModel : ObservableObject
             NotifyTitle();
             Notify(nameof(CanGoUp));
             Notify(nameof(IsFavorite));
+            Notify(nameof(CanAddFavorite));
+            MarkCurrentFavorite();
         }
     }
 
@@ -293,7 +297,7 @@ public sealed class FolderModel : ObservableObject
             if (Math.Abs(settings.TileSize - value) < 0.5) return;
             settings.TileSize = value;
             Notify();
-            foreach (var t in tiles) t.Side = value;
+            foreach (var t in allTiles) t.Side = value;
             UpdateColumns(force: false);
             ScrollRequested?.Invoke();
             SaveSoon();
@@ -339,7 +343,8 @@ public sealed class FolderModel : ObservableObject
             settings.SortOrder = value;
             settings.Save();
             Notify();
-            tiles = Arranged(tiles);
+            allTiles = Arranged(allTiles);
+            tiles = Filtered(allTiles);
             RebuildRows();
         }
     }
@@ -375,6 +380,8 @@ public sealed class FolderModel : ObservableObject
         if (changed)
         {
             Notify(nameof(Selected));
+            Notify(nameof(SelectedTags));
+            Notify(nameof(CanTagSelected));
             LoadInfo();
             LoadSummary();
         }
@@ -486,11 +493,12 @@ public sealed class FolderModel : ObservableObject
         Folder = path;
         settings.LastFolder = path;
         settings.Save();
+        ResetTags(); // 絞り込みは、フォルダごとに
         Selected = null;
         // 裏で読むときは、前のフォルダの中身を残さない
         if (IncludesSubfolders)
         {
-            tiles = [];
+            allTiles = tiles = [];
             emptyFolders = [];
             Message = null;
             RebuildRows();
@@ -550,6 +558,13 @@ public sealed class FolderModel : ObservableObject
     /// <summary>フォルダの中の画像を読み直す。前からあるタイルは縮小画像ごと使い回す</summary>
     public void Reload() => Reload(selectNew: false);
 
+    /// <summary>「読み直す」（r）。タグも初めから読む</summary>
+    public void ReloadAll()
+    {
+        TagCache.Clear();
+        Reload();
+    }
+
     /// <summary>
     /// selectNew なら、増えた画像のうち一番新しいものを選ぶ（撮ったスクショがすぐ選ばれる）。
     /// サブフォルダも出すときは裏で読み、終わってから then を呼ぶ（それ以外はその場で）
@@ -600,7 +615,7 @@ public sealed class FolderModel : ObservableObject
 
     private void Apply(List<ImageItem> items, List<EmptyFolder> empty, bool cut, string? error, bool selectNew)
     {
-        var before = new HashSet<string>(tiles.Select(t => t.Item.Path), StringComparer.OrdinalIgnoreCase);
+        var before = new HashSet<string>(allTiles.Select(t => t.Item.Path), StringComparer.OrdinalIgnoreCase);
         emptyFolders = empty;
         truncated = cut;
         Message = error != null ? L.F("フォルダを開けません。\n{0}", error)
@@ -608,10 +623,12 @@ public sealed class FolderModel : ObservableObject
                 ? L.T(MediaFilter == MediaFilter.Videos ? "このフォルダには動画がありません。" : "このフォルダには画像がありません。")
             : null;
 
-        var old = tiles.ToDictionary(t => t.Item.Path, StringComparer.OrdinalIgnoreCase);
+        var old = allTiles.ToDictionary(t => t.Item.Path, StringComparer.OrdinalIgnoreCase);
         var next = items.Select(item =>
             old.TryGetValue(item.Path, out var t) && t.Item == item ? t : new TileViewModel(item, TileSize));
-        tiles = Arranged(next);
+        allTiles = Arranged(next);
+        ReadNewTagsIfFiltering();
+        tiles = Filtered(allTiles);
 
         // 選んでいる全部を新しい一覧に付け替える（消えた画像は外す。上書きされた画像は新しいタイルへ）
         var byPath = tiles.ToDictionary(t => t.Item.Path, StringComparer.OrdinalIgnoreCase);
@@ -638,6 +655,8 @@ public sealed class FolderModel : ObservableObject
         RebuildRows();
         Notify(nameof(Count));
         NotifyTitle();
+        RefreshTagLook();
+        LoadTags();
         // 行を作り直したので、選んでいるタイルが見えるところまでスクロールし直す
         if (added != null) ScrollRequested?.Invoke();
     }
@@ -659,6 +678,7 @@ public sealed class FolderModel : ObservableObject
     /// <summary>読み直して、そのファイルを選ぶ（保存した書き込みを表示する）</summary>
     public void ShowFile(string path) => Reload(selectNew: false, () =>
     {
+        Reveal(PathSet([path]));
         if (tiles.FirstOrDefault(t => string.Equals(t.Item.Path, path, StringComparison.OrdinalIgnoreCase)) is { } tile)
         {
             Selected = tile;
@@ -823,7 +843,12 @@ public sealed class FolderModel : ObservableObject
     public bool IsZoomed
     {
         get => isZoomed;
-        private set { if (Set(ref isZoomed, value)) NotifyTitle(); }
+        private set
+        {
+            if (!Set(ref isZoomed, value)) return;
+            NotifyTitle();
+            Notify(nameof(ShowsTagBar));
+        }
     }
 
     /// <summary>選んでいる画像を拡大する（選んでいなければ先頭の画像）。フォルダなら中に入る</summary>
@@ -863,6 +888,16 @@ public sealed class FolderModel : ObservableObject
         if (images.Count == 0) return;
         var i = Selected == null ? -1 : images.IndexOf(Selected);
         Selected = i < 0 ? images[0] : images[Math.Clamp(i + offset, 0, images.Count - 1)];
+    }
+
+    /// <summary>拡大中の画像の前後の画像（先読みのため）。端・動画なら null</summary>
+    public string? NeighborImage(int offset)
+    {
+        var images = Images.ToList();
+        var i = Selected == null ? -1 : images.IndexOf(Selected);
+        if (i < 0 || i + offset < 0 || i + offset >= images.Count) return null;
+        var tile = images[i + offset];
+        return tile.IsVideo ? null : tile.Item.Path;
     }
 
     public void CloseZoom() => IsZoomed = false;
@@ -1059,7 +1094,7 @@ public sealed class FolderModel : ObservableObject
             ShowToast(L.F("“{0}” をお気に入りに追加しました", name));
         }
         settings.Save();
-        Notify(nameof(IsFavorite));
+        RebuildFavorites();
     }
 
     /// <summary>設定の窓の「お気に入り」タブ：from 番目を to 番目へ（ドラッグ・↑ ↓）。番号 1〜9 は並んだ順に振り直される</summary>
@@ -1071,6 +1106,7 @@ public sealed class FolderModel : ObservableObject
         list.RemoveAt(from);
         list.Insert(to, path);
         settings.Save();
+        RebuildFavorites();
     }
 
     /// <summary>設定の窓の − のボタン（フォルダは消さない。お気に入りから外すだけ）</summary>
@@ -1081,7 +1117,7 @@ public sealed class FolderModel : ObservableObject
         var name = KnownFolders.DisplayName(list[index]);
         list.RemoveAt(index);
         settings.Save();
-        Notify(nameof(IsFavorite));
+        RebuildFavorites();
         ShowToast(L.F("“{0}” をお気に入りから外しました", name));
     }
 
@@ -1094,6 +1130,7 @@ public sealed class FolderModel : ObservableObject
     {
         settings.CaptureFolder = path == null || SamePath(path, KnownFolders.Screenshots()) ? null : path;
         settings.Save();
+        RebuildFavorites();
     }
 
     /// <summary>0 のキー：撮影の保存先を開く</summary>
@@ -1129,8 +1166,9 @@ public sealed class FolderModel : ObservableObject
     }
 
     /// <summary>撮れた画像を撮影の保存先へ移して、そのフォルダを開いて選ぶ。移せなければ元の場所で選ぶ</summary>
-    public void ReceiveCapture(string path)
+    public void ReceiveCapture(string path, string? into = null)
     {
+        if (into != null && PlaceCapture(path, into)) return;
         var target = CaptureFolder;
         if (Path.GetDirectoryName(path) is { } source && !SamePath(source, target))
         {
@@ -1150,6 +1188,37 @@ public sealed class FolderModel : ObservableObject
         IsZoomed = false;
         if (Folder == null || !SamePath(Folder, folder)) Open(folder);
         ShowFile(path);
+    }
+
+    /// <summary>Shift+X：撮れた画像を、開いていたフォルダへ入れる。入れられなければ撮影の保存先へ。どちらもだめなら false</summary>
+    private bool PlaceCapture(string path, string into)
+    {
+        foreach (var target in new[] { into, CaptureFolder })
+        {
+            string placed;
+            try
+            {
+                if (!Directory.Exists(target)) continue;
+                placed = path;
+                if (!SamePath(Path.GetDirectoryName(path)!, target))
+                {
+                    placed = UniquePath(Path.Combine(target, Path.GetFileName(path)));
+                    File.Move(path, placed);
+                }
+            }
+            catch
+            {
+                continue;
+            }
+            Record(new UndoAction.Captured(placed));
+            IsZoomed = false;
+            if (Folder == null || !SamePath(Folder, target)) Open(target);
+            ShowFile(placed);
+            var name = KnownFolders.DisplayName(target);
+            ShowToast(SamePath(target, into) ? L.F("「{0}」に入れました", name) : L.F("書き込めないフォルダなので、撮影の保存先（{0}）に入れました", name));
+            return true;
+        }
+        return false;
     }
 
     /// <summary>お気に入りのフォルダを開く（☆ のメニュー・1〜9 のキー）</summary>
@@ -1192,9 +1261,29 @@ public sealed class FolderModel : ObservableObject
 
     // MARK: - ごみ箱
 
-    /// <summary>Ctrl+Z で取り消せる、最後にしたこと。ごみ箱に入れたもの、または移した・名前を変えたもの（From が元、To がいま）</summary>
-    private List<RecycledEntry> lastRecycled = [];
-    private List<(string From, string To)> lastMoves = [];
+    /// <summary>Ctrl+Z で取り消せること</summary>
+    private abstract record UndoAction
+    {
+        /// <summary>ごみ箱に入れた</summary>
+        public sealed record Recycled(List<RecycledEntry> Entries) : UndoAction;
+        /// <summary>移した・名前を変えた（From が元、To がいま）</summary>
+        public sealed record Moved(List<(string From, string To)> Moves) : UndoAction;
+        /// <summary>コピーして入れた（取り消すとごみ箱へ）</summary>
+        public sealed record Copied(List<string> Paths) : UndoAction;
+        /// <summary>タグを変えた。Created はタグのために作った JPEG</summary>
+        public sealed record Tagged(List<TagChange> Changes, List<string> Created) : UndoAction;
+        /// <summary>Shift+X で撮って、開いているフォルダに入れた（取り消すとごみ箱へ）</summary>
+        public sealed record Captured(string Path) : UndoAction;
+    }
+
+    /// <summary>したこと（新しいものが後ろ）。Ctrl+Z を押すたびに、後ろから 1 つずつ戻す</summary>
+    private readonly List<UndoAction> undoStack = [];
+
+    private void Record(UndoAction action)
+    {
+        undoStack.Add(action);
+        if (undoStack.Count > 50) undoStack.RemoveAt(0);
+    }
 
     /// <summary>ごみ箱に入れられるものがあるか（フォルダは入れない）</summary>
     public bool CanRecycle => Targets().Any(t => !t.IsFolder);
@@ -1256,11 +1345,7 @@ public sealed class FolderModel : ObservableObject
             if (failed > 0) ShowToast(L.T("ごみ箱へ移動できませんでした"));
             return;
         }
-        if (entries.Count > 0)
-        {
-            lastRecycled = entries;
-            lastMoves = [];
-        }
+        if (entries.Count > 0) Record(new UndoAction.Recycled(entries));
         ReloadSelectingNext(before, firstIndex, wasZoomed);
 
         var count = recycled + deleted;
@@ -1282,17 +1367,34 @@ public sealed class FolderModel : ObservableObject
         });
     }
 
-    /// <summary>最後にしたこと（ごみ箱に入れた・フォルダへ移した・名前を変えた）を元に戻す（Ctrl+Z）</summary>
+    /// <summary>最後にしたこと（ごみ箱・移動・コピー・名前の変更・タグ）を元に戻す（Ctrl+Z）。続けて押すと、その前のことも</summary>
     public void Undo()
     {
+        if (undoStack.Count == 0) return;
+        var action = undoStack[^1];
+        undoStack.RemoveAt(undoStack.Count - 1);
+        if (action is UndoAction.Tagged tagged)
+        {
+            UndoTags(tagged);
+            return;
+        }
         FilesChanging?.Invoke();
-        if (lastRecycled.Count == 0 && lastMoves.Count == 0) return;
+        if (action is UndoAction.Copied copied)
+        {
+            UndoCopied(copied.Paths);
+            return;
+        }
+        if (action is UndoAction.Captured captured)
+        {
+            UndoCopied([captured.Path], "撮影を取り消しました（ごみ箱へ）");
+            return;
+        }
         var restored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in lastRecycled)
+        foreach (var entry in action is UndoAction.Recycled bin ? bin.Entries : [])
         {
             if (RecycleBin.Restore(entry)) restored.Add(entry.Original);
         }
-        foreach (var (from, to) in lastMoves)
+        foreach (var (from, to) in action is UndoAction.Moved moved ? moved.Moves : [])
         {
             try
             {
@@ -1306,8 +1408,6 @@ public sealed class FolderModel : ObservableObject
                 // 戻せなかったものは飛ばす
             }
         }
-        lastRecycled = [];
-        lastMoves = [];
         if (restored.Count == 0)
         {
             ShowToast(L.T("元に戻せませんでした"));
@@ -1332,18 +1432,7 @@ public sealed class FolderModel : ObservableObject
     // MARK: - 新しいフォルダ・フォルダへ移動・名前の変更
 
     /// <summary>同じ名前があれば「名前 (2).png」「名前 (3).png」…（エクスプローラーと同じ）</summary>
-    private static string UniquePath(string path)
-    {
-        if (!File.Exists(path) && !Directory.Exists(path)) return path;
-        var dir = Path.GetDirectoryName(path)!;
-        var ext = Path.GetExtension(path);
-        var name = Path.GetFileNameWithoutExtension(path);
-        for (var n = 2; ; n++)
-        {
-            var candidate = Path.Combine(dir, $"{name} ({n}){ext}");
-            if (!File.Exists(candidate) && !Directory.Exists(candidate)) return candidate;
-        }
-    }
+    private static string UniquePath(string path) => Importer.FreePath(path);
 
     /// <summary>ファイルやフォルダの名前に使えるか</summary>
     private static bool IsValidName(string name) =>
@@ -1351,6 +1440,7 @@ public sealed class FolderModel : ObservableObject
 
     private void SelectPath(string path)
     {
+        Reveal(PathSet([path]));
         var tile = tiles.FirstOrDefault(t => string.Equals(t.Item.Path, path, StringComparison.OrdinalIgnoreCase));
         Selected = tile;
         ScrollRequested?.Invoke();
@@ -1413,8 +1503,7 @@ public sealed class FolderModel : ObservableObject
             ShowToast(L.T("名前を変更できませんでした"));
             return;
         }
-        lastRecycled = [];
-        lastMoves = [(item.Path, target)];
+        Record(new UndoAction.Moved([(item.Path, target)]));
         var wasZoomed = IsZoomed;
         Reload(selectNew: false, () =>
         {
@@ -1464,8 +1553,7 @@ public sealed class FolderModel : ObservableObject
             ShowToast(L.T("移動できませんでした"));
             return false;
         }
-        lastRecycled = [];
-        lastMoves = moved;
+        Record(new UndoAction.Moved(moved));
         ReloadSelectingNext(before, firstIndex, wasZoomed);
         var name = KnownFolders.DisplayName(dest);
         ShowToast(moved.Count == 1 ? L.F("“{0}” に移動しました", name) : L.F("{0} 個を “{1}” に移動しました", moved.Count, name));
@@ -1510,7 +1598,7 @@ public sealed class FolderModel : ObservableObject
         if (TileViewModel.DpiScale != dpiScale)
         {
             TileViewModel.DpiScale = dpiScale;
-            foreach (var t in tiles) t.Refresh();
+            foreach (var t in allTiles) t.Refresh();
         }
         UpdateColumns(force: false);
     }
@@ -1540,7 +1628,7 @@ public sealed class FolderModel : ObservableObject
         {
             var groups = tiles.GroupBy(t => t.Item.Group)
                 .Select(g => (Name: g.Key, Tiles: g.ToList(), Folder: Path.GetDirectoryName(g.First().Item.Path)!))
-                .Concat(emptyFolders.Select(e => (Name: e.Group, Tiles: new List<TileViewModel>(), Folder: e.Path)))
+                .Concat((IsTagFiltering ? [] : emptyFolders).Select(e => (Name: e.Group, Tiles: new List<TileViewModel>(), Folder: e.Path)))
                 .OrderBy(g => g.Name, NaturalComparer.Instance);
             foreach (var group in groups)
             {

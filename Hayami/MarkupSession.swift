@@ -96,7 +96,7 @@ final class MarkupSession {
         while true {
             let target = dir.appending(path: n == 1 ? stem + HayamiPNG.suffix : "\(stem).hayami (\(n)).png")
             if !FileManager.default.fileExists(atPath: target.path) { return (target, nil) }
-            if let own = HayamiPNG.read(contentsOf: target), own.original == original { return (target, own.doc) }
+            if let own = HayamiPNG.read(contentsOf: target), PhotoTags.sameExceptTags(own.original, original) { return (target, own.doc) }
             n += 1
         }
     }
@@ -334,10 +334,17 @@ final class MarkupSession {
     func save(shadow: Bool? = nil) -> Bool {
         if let shadow { doc.shadow = shadow }
         guard let out = composed(shadow: doc.shadow), let data = HayamiPNG.build(out, doc, original: original),
-              (try? data.write(to: target, options: .atomic)) != nil
+              (try? withTags(data).write(to: target, options: .atomic)) != nil
         else { return false }
         dirty = false
         return true
+    }
+
+    /// 付いていたタグを引き継ぐ（初めて保存するときは、元の写真のタグ）
+    private func withTags(_ data: Data) -> Data {
+        let tags = PhotoTags.read(FileManager.default.fileExists(atPath: target.path) ? target : url)
+        guard !tags.isEmpty, let made = try? PhotoTags.transform([UInt8](data), { try PhotoTags.edited($0, add: tags, remove: []) }) else { return data }
+        return Data(made.bytes)
     }
 
     /// 元のフォルダに書けないときに、書き込みをなくさないようにピクチャへ

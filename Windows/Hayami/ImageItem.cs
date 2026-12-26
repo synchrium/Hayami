@@ -20,6 +20,10 @@ public sealed record ImageItem(string Path, DateTime Modified, bool IsFolder = f
 
     public bool IsVideo => !IsFolder && VideoExtensions.Contains(System.IO.Path.GetExtension(Path));
 
+    /// <summary>一覧に出せる画像か動画か（受け取るときに見る）</summary>
+    public static bool IsMedia(string path) =>
+        System.IO.Path.GetExtension(path) is var ext && (Extensions.Contains(ext) || VideoExtensions.Contains(ext));
+
     private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".mp4", ".m4v", ".mov", ".avi", ".wmv", ".mkv", ".webm", ".mpg", ".mpeg", ".mts", ".m2ts", ".vob", ".3gp",

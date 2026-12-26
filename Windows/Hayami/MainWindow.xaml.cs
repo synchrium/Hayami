@@ -29,6 +29,9 @@ public partial class MainWindow : Window
         DataContext = model;
         ApplyUiScale();
         model.ScrollRequested += ScrollToSelected;
+        model.TagsChanged += UpdateTagWindow;
+        model.AskChoice = (title, message, choices) => ChoiceDialog.Ask(this, title, message, choices);
+        GiveFeedback += Inside_GiveFeedback;
         Crop.SelectionChanged += UpdateCropHint;
         Markup.StateChanged += UpdateMarkBar;
         // 選び直したら、そのタイルが見えるところまでスクロール
@@ -50,6 +53,9 @@ public partial class MainWindow : Window
                 else
                 {
                     ZoomImage.Source = null; // 大きな画像を持ちっぱなしにしない
+                    zoomSource = null;
+                    zoomPath = null;
+                    zoomCache.Clear();
                     StopVideo();
                 }
                 // 拡大中は後ろの一覧を見えなくする（Fluent の窓は背景が透けるので、上に色を塗るのではなく隠す）。
@@ -166,6 +172,8 @@ public partial class MainWindow : Window
     private void CopyPath_Click(object sender, RoutedEventArgs e) => model.CopyPath();
     private void CopyShadow_Click(object sender, RoutedEventArgs e) => model.CopyImageWithShadow();
     private void SaveShadow_Click(object sender, RoutedEventArgs e) => model.SaveWithShadow();
+    private async void CopyJpeg_Click(object sender, RoutedEventArgs e) => await model.CopyAsJpeg();
+    private async void SaveJpeg_Click(object sender, RoutedEventArgs e) => await model.SaveAsJpeg();
     private void OpenDefault_Click(object sender, RoutedEventArgs e) => model.OpenInDefaultApp();
     private void Reveal_Click(object sender, RoutedEventArgs e) => model.RevealInExplorer();
     private void Recycle_Click(object sender, RoutedEventArgs e) => MoveToRecycleBin();
@@ -197,20 +205,25 @@ public partial class MainWindow : Window
     private void Tile_DragOver(object sender, DragEventArgs e)
     {
         var tile = FolderTile(sender);
-        if (tile == null || !draggingInside || !e.Data.GetDataPresent(DataFormats.FileDrop))
+        if (!draggingInside)
+        {
+            // 外から：フォルダの上ならそのフォルダへ。それ以外は窓（Window_DragOver）に任せる
+            if (tile != null && ReceiveDragOver(e, tile.Item.Path)) tile.IsDropTarget = e.Effects != DragDropEffects.None;
+            return;
+        }
+        if (tile == null || !e.Data.GetDataPresent(DataFormats.FileDrop))
         {
             e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
         }
-        else
-        {
-            e.Effects = (e.AllowedEffects & DragDropEffects.Move) != 0 ? DragDropEffects.Move : DragDropEffects.Copy;
-            tile.IsDropTarget = true;
-        }
-        e.Handled = true;
+        InsideDragOver(e, tile.Item.Path);
+        tile.IsDropTarget = true;
     }
 
     private void Tile_DragLeave(object sender, DragEventArgs e)
     {
+        movingInside = false;
         if (FolderTile(sender) is { } tile) tile.IsDropTarget = false;
     }
 
@@ -219,12 +232,8 @@ public partial class MainWindow : Window
         var tile = FolderTile(sender);
         if (tile == null) return;
         tile.IsDropTarget = false;
-        if (!draggingInside || draggedPaths is not { } paths) return;
-        var destination = tile.Item.Path;
-        // ドラッグが終わってから移す（DoDragDrop の中でファイルを動かさない）
-        Dispatcher.BeginInvoke(() => model.MoveInto(paths, destination));
-        e.Effects = DragDropEffects.Move;
-        e.Handled = true;
+        if (!draggingInside && ReceiveDrop(e, tile.Item.Path)) return;
+        if (draggingInside) InsideDrop(e, tile.Item.Path);
     }
 
     /// <summary>ごみ箱へ（Delete・右クリック）。ごみ箱のない場所では、すぐに消してよいかを聞く（「いいえ」が既定）</summary>
@@ -259,11 +268,12 @@ public partial class MainWindow : Window
             model.Select(tile);
             model.Zoom(); // ダブルクリックで拡大
         }
-        else if (!ctrl && !shift && model.IsMarked(tile) && model.MarkedCount > 1)
+        else if (!shift && model.IsMarked(tile) && (ctrl || model.MarkedCount > 1))
         {
             // 何枚か選んでいる中の 1 枚をつかんだときは、まとめてドラッグできるよう、
-            // 選び直すのはドラッグせずに離したときにする（エクスプローラーと同じ）
+            // 選び直す（Ctrl なら外す）のは、ドラッグせずに離したときにする（エクスプローラーと同じ）
             deferredClick = tile;
+            deferredCtrl = ctrl;
         }
         else
         {
@@ -277,12 +287,13 @@ public partial class MainWindow : Window
     private Point? dragOrigin;
     private TileViewModel? dragTile;
     private TileViewModel? deferredClick;
+    private bool deferredCtrl;
 
     private void Tile_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (deferredClick != null && (sender as FrameworkElement)?.DataContext == deferredClick)
         {
-            model.Click(deferredClick, ctrl: false, shift: false);
+            model.Click(deferredClick, ctrl: deferredCtrl, shift: false);
         }
         deferredClick = null;
         dragOrigin = null;
@@ -333,7 +344,8 @@ public partial class MainWindow : Window
         }
         finally
         {
-            draggingInside = false;
+            draggingInside = movingInside = false;
+            HideDropHint();
         }
     }
 
@@ -343,20 +355,24 @@ public partial class MainWindow : Window
 
     private void Header_DragOver(object sender, DragEventArgs e)
     {
-        if (Header(sender) is not { } header || !draggingInside || !e.Data.GetDataPresent(DataFormats.FileDrop))
+        if (!draggingInside)
+        {
+            if (Header(sender) is { } target && ReceiveDragOver(e, target.Folder)) target.IsDropTarget = e.Effects != DragDropEffects.None;
+            return;
+        }
+        if (Header(sender) is not { } header || !e.Data.GetDataPresent(DataFormats.FileDrop))
         {
             e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
         }
-        else
-        {
-            e.Effects = (e.AllowedEffects & DragDropEffects.Move) != 0 ? DragDropEffects.Move : DragDropEffects.Copy;
-            header.IsDropTarget = true;
-        }
-        e.Handled = true;
+        InsideDragOver(e, header.Folder);
+        header.IsDropTarget = true;
     }
 
     private void Header_DragLeave(object sender, DragEventArgs e)
     {
+        movingInside = false;
         if (Header(sender) is { } header) header.IsDropTarget = false;
     }
 
@@ -364,12 +380,8 @@ public partial class MainWindow : Window
     {
         if (Header(sender) is not { } header) return;
         header.IsDropTarget = false;
-        if (!draggingInside || draggedPaths is not { } paths) return;
-        var destination = header.Folder;
-        // ドラッグが終わってから移す（DoDragDrop の中でファイルを動かさない）
-        Dispatcher.BeginInvoke(() => model.MoveInto(paths, destination));
-        e.Effects = DragDropEffects.Move;
-        e.Handled = true;
+        if (!draggingInside && ReceiveDrop(e, header.Folder)) return;
+        if (draggingInside) InsideDrop(e, header.Folder);
     }
 
     /// <summary>端から何ピクセルで送り始めるか・いちばん端での速さ（1 秒あたり）</summary>
@@ -402,6 +414,9 @@ public partial class MainWindow : Window
     private double fitScale = 1;
     private BitmapSource? zoomSource;
     private int zoomLoadId;
+    /// <summary>いま出している画像のファイル</summary>
+    private string? zoomPath;
+    private readonly ZoomCache zoomCache = new();
 
     /// <summary>元の画像を裏で読み込む（大きな画像でも画面が固まらないように）</summary>
     private async void LoadZoomImage()
@@ -417,6 +432,8 @@ public partial class MainWindow : Window
         {
             EndCrop();
             zoomSource = null;
+            zoomPath = null;
+            zoomCache.Clear();
             ZoomImage.Source = null;
             ZoomMessage.Visibility = Visibility.Collapsed;
             zoomRotation = 0;
@@ -425,23 +442,53 @@ public partial class MainWindow : Window
             return;
         }
         StopVideo();
-        BitmapSource? image = null;
-        try
-        {
-            image = await Task.Run(() => ClipboardCopy.LoadOriented(path));
-        }
-        catch
-        {
-            // 下で「画像を開けません」
-        }
+        string? next = model.NeighborImage(1), previous = model.NeighborImage(-1);
+        var loading = zoomCache.Get(path, next, previous);
+        // すぐ読めなければ、一覧の縮小画像を先に出しておく（HEIC は読み解くのに時間がかかる）
+        if (path != zoomPath && await Task.WhenAny(loading, Task.Delay(60)) != loading) await ShowPreview(tile, loading, id);
+        var image = await loading;
         if (id != zoomLoadId || !model.IsZoomed) return; // 読んでいる間に次の画像へ移った
         EndCrop(); // 次の画像へ移ったら、トリミングはやめる
         zoomSource = image;
+        zoomPath = path;
         ZoomImage.Source = image;
         ZoomMessage.Visibility = image == null ? Visibility.Visible : Visibility.Collapsed;
         zoomScale = null; // 画像を変えたら窓に合わせる（Mac 版と同じ）
         zoomRotation = 0; // 回した向きも元に戻す
         ApplyZoom();
+        // 見ている間に、次と前の画像を読んでおく
+        await zoomCache.Prefetch(next);
+        if (id == zoomLoadId && model.IsZoomed) await zoomCache.Prefetch(previous);
+    }
+
+    /// <summary>読み終わるまでの間、縮小画像を本物と同じ大きさ・場所に出す（読めたら差し替わる）</summary>
+    private async Task ShowPreview(TileViewModel tile, Task loading, int id)
+    {
+        var path = tile.Item.Path;
+        var ready = tile.Thumbnail;
+        var (thumbnail, size) = await Task.Run(() => (ready ?? ShellThumbnail.Get(path, 256), ImageInfo.PixelSize(path)));
+        if (id != zoomLoadId || !model.IsZoomed || loading.IsCompleted || thumbnail == null || size is not { } pixels) return;
+        double w = pixels.Width, h = pixels.Height;
+        // 縦横が縮小画像と逆なら、向きの情報で回して見せる写真
+        if (w > h != thumbnail.PixelWidth > thumbnail.PixelHeight && w != h && thumbnail.PixelWidth != thumbnail.PixelHeight) (w, h) = (h, w);
+        EndCrop();
+        zoomSource = null; // 本物が来るまで、拡大・トリミングなどはしない
+        zoomPath = null;
+        zoomScale = null;
+        zoomRotation = 0;
+        model.ZoomStatus = null;
+        ZoomMessage.Visibility = Visibility.Collapsed;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        w /= dpi.DpiScaleX;
+        h /= dpi.DpiScaleY;
+        double vw = Math.Max(ZoomPanel.ActualWidth - 4, 1), vh = Math.Max(ZoomPanel.ActualHeight - 4, 1);
+        var fit = Math.Min(1, Math.Min(vw / w, vh / h));
+        ZoomScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        ZoomScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        ZoomImage.LayoutTransform = Transform.Identity;
+        ZoomImage.Width = w * fit;
+        ZoomImage.Height = h * fit;
+        ZoomImage.Source = thumbnail;
     }
 
     /// <summary>
@@ -740,6 +787,11 @@ public partial class MainWindow : Window
             HandleFavoriteKey(e);
             return;
         }
+        if (IsTagWindowOpen)
+        {
+            HandleTagKey(e);
+            return;
+        }
         if (Keyboard.FocusedElement is TextBox)
         {
             if (e.Key == Key.Escape)
@@ -862,6 +914,8 @@ public partial class MainWindow : Window
                 case (Key.OemQuestion, ModifierKeys.None): OpenKeyHelp(); break; // キーの一覧（Mac 版の ⌘/ と同じ）
                 case (Key.Z, ModifierKeys.None): model.Undo(); break; // ごみ箱に入れた・移した・名前を変えたのを戻す
                 case (Key.N, ModifierKeys.Shift): NewFolder(); break; // 新しいフォルダ（エクスプローラーと同じ）
+                case (Key.O, ModifierKeys.None): OpenFolder_Click(this, new RoutedEventArgs()); break; // 見るフォルダを選ぶ（Mac 版の ⌘O と同じ）
+                case (Key.E, ModifierKeys.None): model.OpenFolderInExplorer(); break; // 表示中のフォルダをエクスプローラーで（Shift+O と同じ）
                 case (Key.D, ModifierKeys.None): model.ToggleFavorite(); break; // お気に入りに足す / 外す（ブラウザと同じ）
                 case (Key.R, ModifierKeys.None) when model.IsZoomed: Rotate(clockwise: true); break;
                 case (Key.L, ModifierKeys.None) when model.IsZoomed: Rotate(clockwise: false); break;
@@ -924,6 +978,7 @@ public partial class MainWindow : Window
             case Key.Y when shift: model.CopyFile(); e.Handled = true; return;
             case Key.Y: model.CopyImage(); e.Handled = true; return;
             case Key.C when !shift: model.CopyPath(); e.Handled = true; return;
+            case Key.O when shift: model.OpenFolderInExplorer(); e.Handled = true; return; // 表示中のフォルダをエクスプローラーで
             case Key.O: model.OpenInDefaultApp(); e.Handled = true; return;
             case Key.S: model.CycleSortOrder(forward: !shift); e.Handled = true; return;
             case Key.V: model.CycleMediaFilter(forward: !shift); e.Handled = true; return; // すべて → 写真 → 動画
@@ -932,7 +987,10 @@ public partial class MainWindow : Window
             // ごみ箱へ（エクスプローラーと同じ Delete。Backspace は今までどおり上のフォルダへ・一覧に戻る）
             case Key.Delete when !shift: MoveToRecycleBin(); e.Handled = true; return;
             case Key.F2: Rename(); e.Handled = true; return; // 名前の変更（エクスプローラーと同じ）
-            case Key.X when !shift: StartCapture(); e.Handled = true; return; // 撮る
+            case Key.X: StartCapture(here: shift); e.Handled = true; return; // 撮る（Shift なら、開いているフォルダへ）
+            case Key.B when shift: model.ShowSidebar = !model.ShowSidebar; e.Handled = true; return; // 左のお気に入り
+            // タグ（拡大中の t はトリミングなので Shift+T）
+            case Key.T when (shift || !model.IsZoomed) && !IsCropping: model.OpenTagPopup(); e.Handled = true; return;
             case Key.B when !shift && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == 0:
                 OpenFavoritePopup(); e.Handled = true; return; // お気に入りの一覧
             // 0 は撮影の保存先（拡大中の 0 は「実際のサイズ」「最初から」なので、開くのは一覧のときだけ）
@@ -1010,8 +1068,10 @@ public partial class MainWindow : Window
             case Key.K: model.MoveRow(down: false); break;
             case Key.J: model.MoveRow(down: true); break;
             case Key.Enter or Key.Space: model.Zoom(); break;
+            // Esc：タグで絞り込んでいれば、まず絞り込みをやめる
+            case Key.Escape when model.IsTagFiltering: model.ClearTagFilter(); break;
             case Key.Escape: model.ClearSelection(); break;
-            case Key.R: model.Reload(); break;
+            case Key.R: model.ReloadAll(); break;
             case Key.Back: model.GoUp(); break;
             case Key.Z: model.StepTileSize(larger: !shift); break;
             default: return; // ほかのキーは ScrollViewer などに任せる（PageUp・Home など）
@@ -1066,7 +1126,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) == true) model.Open(dialog.FolderName);
     }
 
-    private void Reload_Click(object sender, RoutedEventArgs e) => model.Reload();
+    private void Reload_Click(object sender, RoutedEventArgs e) => model.ReloadAll();
 
     private void GoUp_Click(object sender, RoutedEventArgs e) => model.GoUp();
 
@@ -1134,7 +1194,7 @@ public partial class MainWindow : Window
     {
         var s = model.UiScale;
         Transform t = Math.Abs(s - 1) < 0.001 ? Transform.Identity : new ScaleTransform(s, s);
-        foreach (var el in new FrameworkElement[] { TopBar, StatusBar, InfoPanel, UpdateBar, ToastBox, CropHint, MarkBar }) el.LayoutTransform = t;
+        foreach (var el in new FrameworkElement[] { TopBar, StatusBar, InfoPanel, Sidebar, TagBar, UpdateBar, ToastBox, CropHint, MarkBar }) el.LayoutTransform = t;
     }
 
     private void OpenMap_Click(object sender, RoutedEventArgs e) => model.OpenMap();
