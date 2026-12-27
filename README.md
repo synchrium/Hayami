@@ -129,15 +129,15 @@ Download the file you need from the [Releases page](https://github.com/synchrium
 
 | For | File |
 | --- | --- |
-| Mac (Apple silicon and Intel) | `Hayami-x.y.zip` |
+| Mac (Apple silicon and Intel) | `Hayami-x.y.dmg` |
 | Windows (most PCs, Intel / AMD) | `Hayami-x.y-windows-x64.zip` |
 | Windows (Arm PCs) | `Hayami-x.y-windows-arm64.zip` |
 
 ### Mac
 
-1. Double-click the zip file to extract `Hayami.app`.
-2. **Drag `Hayami.app` to the Applications folder in the Finder.**
-   (Please move it with the Finder. If you open it without moving it, macOS runs it from a temporary location.)
+1. Double-click the dmg file to open it.
+2. **Drag `Hayami` onto the `Applications` folder on the right.**
+3. Click ⏏ next to "Hayami" in the Finder sidebar to eject it. You can then delete the dmg file.
 
 #### Opening Hayami for the first time (Mac)
 
@@ -167,7 +167,7 @@ After this, Hayami opens normally.
 ### Updating to a new version
 
 When a new version is out, Hayami shows a notice at the top of the window (since v0.3). Click **View** to open the release page and download it.
-Quit Hayami, and replace the old `Hayami.app` / `Hayami.exe` with the new one.
+Quit Hayami first. On the Mac, open the new dmg file, drag Hayami onto `Applications`, and click **Replace**. On Windows, replace the old `Hayami.exe` with the new one.
 Your settings (last folder, sort order, tile size, appearance) are kept.
 On Windows, SmartScreen may ask again.
 
@@ -281,7 +281,7 @@ You need Xcode 27 or later.
 2. In **Signing & Capabilities**, choose your own team for the Hayami target.
 3. Press ⌘R.
 
-To make a build for distribution (ad hoc signed, Universal), run the script below. Releases add `--notarize`, which signs with a Developer ID and has Apple notarize the app.
+To make a build for distribution (ad hoc signed, Universal), run the script below. Releases add `--notarize`, which signs with a Developer ID and has Apple notarize the app, and are then packaged with `Scripts/build-dmg.sh --notarize`.
 
 ```sh
 Scripts/build-dist.sh

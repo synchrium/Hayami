@@ -129,15 +129,15 @@ Hayami なら、3 種類のコピーがどれもキー 1 つです。
 
 | 使うもの | ファイル |
 | --- | --- |
-| Mac（Apple silicon と Intel のどちらも） | `Hayami-x.y.zip` |
+| Mac（Apple silicon と Intel のどちらも） | `Hayami-x.y.dmg` |
 | Windows（ふつうの PC、Intel ／ AMD） | `Hayami-x.y-windows-x64.zip` |
 | Windows（Arm の PC） | `Hayami-x.y-windows-arm64.zip` |
 
 ### Mac
 
-1. zip をダブルクリックして、`Hayami.app` を取り出します。
-2. **Finder で `Hayami.app` を「アプリケーション」フォルダへドラッグします。**
-   （Finder で移してください。移さずに開くと、macOS は一時的な場所から動かします）
+1. dmg をダブルクリックして開きます。
+2. **`Hayami` を、右の `Applications`（アプリケーションフォルダ）へドラッグします。**
+3. Finder のサイドバーの「Hayami」の横の ⏏ を押して、dmg を取り出します。ダウンロードした dmg は消してかまいません。
 
 #### はじめて開くとき（Mac）
 
@@ -167,7 +167,7 @@ Hayami はコード署名（有料の証明書が必要）をしていないた�
 ### 新しいバージョンにするとき
 
 新しい版が出ると、Hayami の窓の上に知らせが出ます（v0.3 から）。「見る」で Release のページを開いてダウンロードします。
-Hayami を終了してから、古い `Hayami.app` ／ `Hayami.exe` を新しいものに置き換えます。
+Hayami を終了してから、Mac は新しい dmg を開いて `Applications` へドラッグし、「置き換える」を押します。Windows は古い `Hayami.exe` を新しいものに置き換えます。
 設定（前回のフォルダ・並び順・タイルの大きさ・外観）はそのまま引き継がれます。
 Windows は、SmartScreen の確認がもう一度出ることがあります。
 
@@ -281,7 +281,7 @@ Xcode 27 以降が必要です。
 2. **Signing & Capabilities** で、Hayami のターゲットに自分のチームを選びます。
 3. ⌘R を押します。
 
-配る用のビルド（アドホック署名・Universal）を作るには、次を実行します。リリースの版は、これに `--notarize` を付けて、Developer ID での署名と Apple の公証を加えたものです。
+配る用のビルド（アドホック署名・Universal）を作るには、次を実行します。リリースの版は、これに `--notarize` を付けて、Developer ID での署名と Apple の公証を加え、`Scripts/build-dmg.sh --notarize` で dmg にしたものです。
 
 ```sh
 Scripts/build-dist.sh
