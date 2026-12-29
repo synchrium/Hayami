@@ -426,7 +426,7 @@ final class FolderModel {
 
     private func apply(_ listing: Listing, selectNew: Bool) {
         let before = Set(allItems.map(\.id))
-        allItems = listing.items
+        allItems = trashing.isEmpty ? listing.items : listing.items.filter { !trashing.contains($0.id) }
         readNewTagsIfFiltering()
         items = arranged(filtered(allItems))
         loadTags()
@@ -917,9 +917,11 @@ final class FolderModel {
     private(set) var toast: String?
     private var toastTask: Task<Void, Never>?
 
-    func showToast(_ message: String) {
+    /// stays：終わるまで出しておく（次の知らせで入れ替わる）
+    func showToast(_ message: String, stays: Bool = false) {
         toast = message
         toastTask?.cancel()
+        if stays { return }
         toastTask = Task {
             try? await Task.sleep(for: .seconds(1.5))
             if !Task.isCancelled { toast = nil }
@@ -1110,9 +1112,14 @@ final class FolderModel {
     }
     /// 新しいものほど後ろ。⌘Z で 1 つずつ戻す
     private var undoStack: [UndoAction] = []
+    /// ゴミ箱に入れている途中のもの（一覧には出さない）
+    private var trashing: Set<ImageItem.ID> = []
+    /// 裏でしている片付け（ゴミ箱に入れる・元に戻す）と、その残りの数
+    private var fileWork: Task<Void, Never>?
+    private var fileWorkCount = 0
     private var lastAction: UndoAction? { undoStack.last }
     func record(_ action: UndoAction) { undoStack = undoStack.suffix(49) + [action] }
-    var canUndo: Bool { lastAction != nil }
+    var canUndo: Bool { lastAction != nil || fileWorkCount > 0 }
 
     /// メニューの「取り消す」の名前
     var undoTitle: String {
@@ -1141,6 +1148,34 @@ final class FolderModel {
         let before = wasZoomed ? images : items
         let firstIndex = before.firstIndex { item in targets.contains { $0.id == item.id } } ?? 0
 
+        // 一覧からは先に消して、次の画像へ。ゴミ箱に入れるのは裏で（iCloud の中などは 1 枚ずつ時間がかかり、画面が止まるため）
+        let ids = Set(targets.map(\.id))
+        trashing.formUnion(ids)
+        reloadSelectingNext(before: before, firstIndex: firstIndex, wasZoomed: wasZoomed)
+        if targets.count > 1 { showToast(String(localized: "\(targets.count) 個をゴミ箱に入れています…"), stays: true) }
+        inOrder { [self] in
+            let result = await Task.detached(priority: .userInitiated) { Self.trash(targets) }.value
+            if !result.moved.isEmpty { record(.trash(result.moved)) }
+            var deleted = 0
+            if !result.failed.isEmpty, confirmDelete(result.failed) {
+                let failed = result.failed
+                deleted = await Task.detached(priority: .userInitiated) {
+                    failed.filter { (try? FileManager.default.removeItem(at: $0.url)) != nil }.count
+                }.value
+            }
+            trashing.subtract(ids)
+            reload()   // 入れられなかったものは、一覧に戻る
+            let count = result.moved.count + deleted
+            guard count > 0 else { toast = nil; return }
+            if deleted > 0 {
+                showToast(count == 1 ? String(localized: "削除しました") : String(localized: "\(count) 個を削除しました"))
+            } else {
+                showToast(count == 1 ? String(localized: "ゴミ箱に入れました") : String(localized: "\(count) 個をゴミ箱に入れました"))
+            }
+        }
+    }
+
+    private nonisolated static func trash(_ targets: [ImageItem]) -> (moved: [(from: URL, to: URL)], failed: [ImageItem]) {
         var moved: [(from: URL, to: URL)] = []
         var failed: [ImageItem] = []
         for target in targets {
@@ -1152,21 +1187,18 @@ final class FolderModel {
                 failed.append(target)
             }
         }
-        var deleted = 0
-        if !failed.isEmpty, confirmDelete(failed) {
-            for target in failed where (try? FileManager.default.removeItem(at: target.url)) != nil {
-                deleted += 1
-            }
-        }
-        guard !moved.isEmpty || deleted > 0 else { return }
-        if !moved.isEmpty { record(.trash(moved)) }
-        reloadSelectingNext(before: before, firstIndex: firstIndex, wasZoomed: wasZoomed)
+        return (moved, failed)
+    }
 
-        let count = moved.count + deleted
-        if deleted > 0 {
-            showToast(count == 1 ? String(localized: "削除しました") : String(localized: "\(count) 個を削除しました"))
-        } else {
-            showToast(count == 1 ? String(localized: "ゴミ箱に入れました") : String(localized: "\(count) 個をゴミ箱に入れました"))
+    /// 裏でする片付けを、頼まれた順に 1 つずつ（続けて消しても、⌘Z の順番が入れ替わらないように）
+    private func inOrder(_ work: @escaping () async -> Void) {
+        let last = fileWork
+        fileWorkCount += 1
+        fileWork = Task {
+            await last?.value
+            await work()
+            fileWorkCount -= 1
+            if fileWorkCount == 0 { fileWork = nil }
         }
     }
 
@@ -1183,6 +1215,11 @@ final class FolderModel {
     /// 最後にしたこと（ゴミ箱に入れた・フォルダへ移した）を元に戻す（⌘Z）
     func undo() {
         if let markup { markup.undo(); return }
+        // ゴミ箱に入れている途中なら、終わってからそれを戻す
+        if fileWorkCount > 0 { inOrder { [self] in undoLast() } } else { undoLast() }
+    }
+
+    private func undoLast() {
         guard let action = undoStack.popLast() else { return }
         let entries: [(from: URL, to: URL)]
         switch action {
@@ -1197,28 +1234,37 @@ final class FolderModel {
             undoImport(moved: [], copied: [file], message: String(localized: "撮影を取り消しました（ゴミ箱へ）"))
             return
         }
+        if entries.count > 1 { showToast(String(localized: "\(entries.count) 個を元に戻しています…"), stays: true) }
+        inOrder { [self] in
+            let restored = await Task.detached(priority: .userInitiated) { Self.putBack(entries) }.value
+            guard !restored.isEmpty else {
+                showToast(String(localized: "元に戻せませんでした"))
+                return
+            }
+            let wasZoomed = isZoomed
+            reload { [self] in
+                // 戻したものを選び直す（いまのフォルダにあれば。書き込みを始めていたら、そのまま）
+                guard markup == nil else { return }
+                let back = items.filter { restored.contains($0.url.standardizedFileURL.path) }
+                if let first = back.first {
+                    selection = first.id
+                    keepMarks = true
+                    marked = Set(back.map(\.id))
+                    keepMarks = false
+                    isZoomed = wasZoomed && !first.isFolder
+                }
+            }
+            showToast(String(localized: "元に戻しました"))
+        }
+    }
+
+    private nonisolated static func putBack(_ entries: [(from: URL, to: URL)]) -> Set<String> {
         var restored: Set<String> = []
         for entry in entries where !FileManager.default.fileExists(atPath: entry.from.path)
             && (try? FileManager.default.moveItem(at: entry.to, to: entry.from)) != nil {
             restored.insert(entry.from.standardizedFileURL.path)
         }
-        guard !restored.isEmpty else {
-            showToast(String(localized: "元に戻せませんでした"))
-            return
-        }
-        let wasZoomed = isZoomed
-        reload { [self] in
-            // 戻したものを選び直す（いまのフォルダにあれば）
-            let back = items.filter { restored.contains($0.url.standardizedFileURL.path) }
-            if let first = back.first {
-                selection = first.id
-                keepMarks = true
-                marked = Set(back.map(\.id))
-                keepMarks = false
-                isZoomed = wasZoomed && !first.isFolder
-            }
-        }
-        showToast(String(localized: "元に戻しました"))
+        return restored
     }
 
     /// 受け取って入れたものを覚えて（⌘Z のため）、選ぶ

@@ -180,6 +180,8 @@ public static class L
         ["“{0}” をお気に入りから外しました"] = "Removed “{0}” from Favorites",
         ["フォルダが見つかりません"] = "Folder not found",
         ["ごみ箱へ移動しました"] = "Moved to the Recycle Bin",
+        ["{0} 個をごみ箱へ移動しています…"] = "Moving {0} items to the Recycle Bin…",
+        ["{0} 個を元に戻しています…"] = "Putting back {0} items…",
         ["{0} 個をごみ箱へ移動しました"] = "Moved {0} items to the Recycle Bin",
         ["ごみ箱へ移動できませんでした"] = "Couldn’t move to the Recycle Bin",
         ["削除しました"] = "Deleted",

@@ -748,6 +748,26 @@
         }
       }
     },
+    "%lld 個をゴミ箱に入れています…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moving %lld items to the Trash…"
+          }
+        }
+      }
+    },
+    "%lld 個を元に戻しています…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Putting back %lld items…"
+          }
+        }
+      }
+    },
     "%lld 個をゴミ箱に入れました": {
       "localizations": {
         "en": {

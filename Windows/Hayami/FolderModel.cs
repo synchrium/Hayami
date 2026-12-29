@@ -615,6 +615,7 @@ public sealed partial class FolderModel : ObservableObject
 
     private void Apply(List<ImageItem> items, List<EmptyFolder> empty, bool cut, string? error, bool selectNew)
     {
+        if (recycling.Count > 0) items = items.Where(t => !recycling.Contains(t.Path)).ToList();
         var before = new HashSet<string>(allTiles.Select(t => t.Item.Path), StringComparer.OrdinalIgnoreCase);
         emptyFolders = empty;
         truncated = cut;
@@ -975,10 +976,12 @@ public sealed partial class FolderModel : ObservableObject
 
     private System.Windows.Threading.DispatcherTimer? toastTimer;
 
-    public void ShowToast(string message)
+    /// <summary>stays なら、終わるまで出しておく（次の知らせで入れ替わる）</summary>
+    public void ShowToast(string message, bool stays = false)
     {
         Toast = message;
         toastTimer?.Stop();
+        if (stays) return;
         toastTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
         toastTimer.Tick += (_, _) =>
         {
@@ -1297,60 +1300,80 @@ public sealed partial class FolderModel : ObservableObject
     {
         FilesChanging?.Invoke();
         var targets = Targets().Where(t => !t.IsFolder).ToList();
+        var noBin = targets.Where(t => !RecycleBin.IsAvailable(t.Path)).ToList();
+        if (noBin.Count > 0 && !confirmDelete(noBin)) targets = targets.Except(noBin).ToList();
         if (targets.Count == 0) return;
         var wasZoomed = IsZoomed;
         var before = (wasZoomed ? Images : tiles).Select(t => t.Item.Path).ToList();
         var removing = new HashSet<string>(targets.Select(t => t.Path), StringComparer.OrdinalIgnoreCase);
         var firstIndex = Math.Max(0, before.FindIndex(removing.Contains));
+        var toDelete = new HashSet<string>(noBin.Select(t => t.Path), StringComparer.OrdinalIgnoreCase);
 
-        var recycled = 0;
-        var entries = new List<RecycledEntry>();
-        var noBin = new List<ImageItem>();
-        var failed = 0;
-        foreach (var target in targets)
-        {
-            if (!RecycleBin.IsAvailable(target.Path))
-            {
-                noBin.Add(target);
-                continue;
-            }
-            if (RecycleBin.Recycle(target.Path, out var entry))
-            {
-                recycled++;
-                if (entry != null) entries.Add(entry);
-            }
-            else
-            {
-                failed++;
-            }
-        }
-        var deleted = 0;
-        if (noBin.Count > 0 && confirmDelete(noBin))
-        {
-            foreach (var target in noBin)
-            {
-                try
-                {
-                    File.Delete(target.Path);
-                    deleted++;
-                }
-                catch
-                {
-                    failed++;
-                }
-            }
-        }
-        if (recycled == 0 && deleted == 0)
-        {
-            if (failed > 0) ShowToast(L.T("ごみ箱へ移動できませんでした"));
-            return;
-        }
-        if (entries.Count > 0) Record(new UndoAction.Recycled(entries));
+        // 一覧からは先に消して、次の画像へ。ごみ箱に入れるのは裏で（1 枚ずつ時間がかかり、画面が止まるため。Mac 版と同じ）
+        recycling.UnionWith(removing);
         ReloadSelectingNext(before, firstIndex, wasZoomed);
+        if (targets.Count > 1) ShowToast(L.F("{0} 個をごみ箱へ移動しています…", targets.Count), stays: true);
+        InOrder(async () =>
+        {
+            var entries = new List<RecycledEntry>();
+            int recycled = 0, deleted = 0;
+            await RecycleBin.RunAsync(() =>
+            {
+                foreach (var path in targets.Select(t => t.Path))
+                {
+                    if (toDelete.Contains(path))
+                    {
+                        try
+                        {
+                            File.Delete(path);
+                            deleted++;
+                        }
+                        catch
+                        {
+                            // 消せなかったものは、一覧に戻る
+                        }
+                    }
+                    else if (RecycleBin.Recycle(path, out var entry))
+                    {
+                        recycled++;
+                        if (entry != null) entries.Add(entry);
+                    }
+                }
+            });
+            if (entries.Count > 0) Record(new UndoAction.Recycled(entries));
+            recycling.ExceptWith(removing);
+            var count = recycled + deleted;
+            if (count < targets.Count) Reload(); // 入れられなかったものは、一覧に戻す
+            if (count == 0) ShowToast(L.T("ごみ箱へ移動できませんでした"));
+            else if (deleted > 0) ShowToast(count == 1 ? L.T("削除しました") : L.F("{0} 個を削除しました", count));
+            else ShowToast(count == 1 ? L.T("ごみ箱へ移動しました") : L.F("{0} 個をごみ箱へ移動しました", count));
+        });
+    }
 
-        var count = recycled + deleted;
-        if (deleted > 0) ShowToast(count == 1 ? L.T("削除しました") : L.F("{0} 個を削除しました", count));
-        else ShowToast(count == 1 ? L.T("ごみ箱へ移動しました") : L.F("{0} 個をごみ箱へ移動しました", count));
+    /// <summary>ごみ箱に入れている途中のもの（一覧には出さない）</summary>
+    private readonly HashSet<string> recycling = new(StringComparer.OrdinalIgnoreCase);
+    private Task fileWork = Task.CompletedTask;
+    private int fileWorkCount;
+
+    /// <summary>裏でする片付けを、頼まれた順に 1 つずつ（続けて消しても、Ctrl+Z の順番が入れ替わらないように）</summary>
+    private void InOrder(Func<Task> work)
+    {
+        var last = fileWork;
+        fileWorkCount++;
+        fileWork = Run();
+
+        async Task Run()
+        {
+            await last.ContinueWith(_ => { }, TaskScheduler.Default); // 前のものが失敗していても続ける
+            try
+            {
+                await work();
+            }
+            finally
+            {
+                fileWorkCount--;
+            }
+        }
     }
 
     /// <summary>消したり移したりしたものの次（なければ前）を選んで、続けて片付けられるように。拡大中なら次の画像を拡大したまま</summary>
@@ -1369,6 +1392,17 @@ public sealed partial class FolderModel : ObservableObject
 
     /// <summary>最後にしたこと（ごみ箱・移動・コピー・名前の変更・タグ）を元に戻す（Ctrl+Z）。続けて押すと、その前のことも</summary>
     public void Undo()
+    {
+        // ごみ箱に入れている途中なら、終わってからそれを戻す
+        if (fileWorkCount == 0) UndoLast();
+        else InOrder(() =>
+        {
+            UndoLast();
+            return Task.CompletedTask;
+        });
+    }
+
+    private void UndoLast()
     {
         if (undoStack.Count == 0) return;
         var action = undoStack[^1];
@@ -1389,6 +1423,18 @@ public sealed partial class FolderModel : ObservableObject
             UndoCopied([captured.Path], "撮影を取り消しました（ごみ箱へ）");
             return;
         }
+        var total = action switch
+        {
+            UndoAction.Recycled r => r.Entries.Count,
+            UndoAction.Moved m => m.Moves.Count,
+            _ => 0,
+        };
+        if (total > 1) ShowToast(L.F("{0} 個を元に戻しています…", total), stays: true);
+        InOrder(async () => ShowRestored(await Task.Run(() => PutBack(action))));
+    }
+
+    private static HashSet<string> PutBack(UndoAction action)
+    {
         var restored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in action is UndoAction.Recycled bin ? bin.Entries : [])
         {
@@ -1408,6 +1454,11 @@ public sealed partial class FolderModel : ObservableObject
                 // 戻せなかったものは飛ばす
             }
         }
+        return restored;
+    }
+
+    private void ShowRestored(HashSet<string> restored)
+    {
         if (restored.Count == 0)
         {
             ShowToast(L.T("元に戻せませんでした"));
@@ -1416,7 +1467,8 @@ public sealed partial class FolderModel : ObservableObject
         var wasZoomed = IsZoomed;
         Reload(selectNew: false, () =>
         {
-            // 戻したものを選び直す（いまのフォルダにあれば）
+            // 戻したものを選び直す（いまのフォルダにあれば。書き込みを始めていたら、そのまま）
+            if (IsEditing) return;
             var back = tiles.Where(t => restored.Contains(t.Item.Path)).ToList();
             if (back.Count == 0) return;
             Selected = back[0];

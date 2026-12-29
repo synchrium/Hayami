@@ -53,6 +53,27 @@ public static class RecycleBin
         return true;
     }
 
+    /// <summary>裏でする。シェルの処理は STA のスレッドで（途中で窓を閉じても、終わるまで続く）</summary>
+    public static Task RunAsync(Action work)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                work();
+                done.SetResult();
+            }
+            catch (Exception e)
+            {
+                done.SetException(e);
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return done.Task;
+    }
+
     /// <summary>ごみ箱から元の場所に戻す（同じ名前のファイルがもうあるときは戻さない）</summary>
     public static bool Restore(RecycledEntry entry)
     {
